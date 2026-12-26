@@ -28,16 +28,14 @@ namespace QuickBenchmark.Bench
         private readonly Nvml _nvml;
         private readonly AdapterTemperature _gpu, _integrated;
 
-        public Sensors(IReadOnlyList<GpuAdapter> adapters)
+        /// <param name="tested">The adapter the graphics test uses; null when there is none.</param>
+        public Sensors(IReadOnlyList<GpuAdapter> adapters, GpuAdapter tested)
         {
-            // The first adapter is the one the graphics test uses.
-            var tested = adapters.FirstOrDefault();
             _zones = Try("Thermal zones", () => new ThermalZones());
             if (tested == null) return;
             if (tested.VendorId == GpuAdapter.Nvidia) _nvml = Try("NVML", () => new Nvml(tested.Name));
             _gpu = Try("Graphics temperature", () => new AdapterTemperature(tested.Luid));
-            // Next to a graphics card, a second AMD or Intel adapter with little memory of its own is the processor's.
-            var integrated = adapters.Skip(1).FirstOrDefault(a => a.VendorId != GpuAdapter.Nvidia && a.DedicatedMemory < 1L << 30);
+            var integrated = adapters.FirstOrDefault(a => a.Integrated);
             if (integrated != null) _integrated = Try("Integrated graphics temperature", () => new AdapterTemperature(integrated.Luid));
         }
 

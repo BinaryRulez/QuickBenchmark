@@ -32,7 +32,7 @@ namespace QuickBenchmark.Tests
                 GpuThermal = new ThermalResult { Slowdown = 0.1 },
             };
             var saved = BenchmarkResult.FromJson(Json.ParseObject(Json.Serialize(r.ToJson())));
-            string text = ResultText.Export(saved, Strings.En);
+            string text = ResultText.Export(saved, new[] { saved }, Strings.En);
             Assert.Contains("CPU 96 °C, graphics not reported", text);
             Assert.Contains("Thermal throttling: CPU", text);
             Assert.Contains("Graphics 10 % slower", text);

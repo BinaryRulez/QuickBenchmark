@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Linq;
 using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
@@ -23,14 +24,16 @@ namespace QuickBenchmark.Bench
     {
         /// <param name="limitThrottling">Pause before each demanding test to let the PC cool down.</param>
         /// <param name="secondsPerTest">Duration of each individual measurement (there are 16).</param>
-        public static Task<BenchmarkResult> RunAsync(string diskTestDir, bool limitThrottling, IProgress<BenchmarkProgress> progress, CancellationToken cancel,
+        /// <param name="gpuName">Graphics adapter to test; null or unknown = the default one, a graphics card if there is one.</param>
+        public static Task<BenchmarkResult> RunAsync(string diskTestDir, bool limitThrottling, string gpuName, IProgress<BenchmarkProgress> progress, CancellationToken cancel,
             double secondsPerTest = 1.5)
         {
-            return Task.Factory.StartNew(() => Run(diskTestDir, limitThrottling, progress, cancel, secondsPerTest), cancel,
+            return Task.Factory.StartNew(() => Run(diskTestDir, limitThrottling, gpuName, progress, cancel, secondsPerTest), cancel,
                 TaskCreationOptions.LongRunning, TaskScheduler.Default);
         }
 
-        private static BenchmarkResult Run(string diskTestDir, bool limitThrottling, IProgress<BenchmarkProgress> progress, CancellationToken cancel, double seconds)
+        private static BenchmarkResult Run(string diskTestDir, bool limitThrottling, string gpuName, IProgress<BenchmarkProgress> progress,
+            CancellationToken cancel, double seconds)
         {
             var clock = Stopwatch.StartNew();
             var result = new BenchmarkResult
@@ -43,10 +46,17 @@ namespace QuickBenchmark.Bench
                 Windows = HardwareInfo.Windows,
                 OnBattery = HardwareInfo.OnBattery,
                 LimitedThrottling = limitThrottling,
+                Model = HardwareInfo.Model,
+                IsLaptop = ProfileReader.IsLaptop,
             };
+            if (result.IsLaptop) result.Profile = ProfileReader.Read(out result.ProfileSource);
             var categories = (Category[])Enum.GetValues(typeof(Category));
             SetThreadExecutionState(0x80000001 /* CONTINUOUS | SYSTEM_REQUIRED */); // no sleep during the run
-            var monitor = new ThermalMonitor(new Sensors(FindAdapters()), limitThrottling);
+            var adapters = FindAdapters();
+            var tested = adapters.FirstOrDefault(a => a.Name == gpuName) ?? adapters.FirstOrDefault();
+            result.IntegratedGpu = tested != null && tested.Integrated;
+            result.OtherGpus = string.Join(", ", adapters.Where(a => a != tested).Select(a => a.Name));
+            var monitor = new ThermalMonitor(new Sensors(adapters, tested), limitThrottling);
             try
             {
                 result.CpuThermal = monitor.Cpu;
@@ -81,7 +91,7 @@ namespace QuickBenchmark.Bench
                         {
                             case Category.CpuSingle: CpuBenchmark.Run(category, false, seconds, Report, CoolDown, monitor.Cpu, cancel); break;
                             case Category.CpuMulti: CpuBenchmark.Run(category, true, seconds, Report, CoolDown, monitor.Cpu, cancel); break;
-                            case Category.Graphics: RunGraphics(result, category, 2 * seconds, Report, CoolDown, monitor.Gpu, cancel); break;
+                            case Category.Graphics: RunGraphics(tested, result, category, 2 * seconds, Report, CoolDown, monitor.Gpu, cancel); break;
                             case Category.Memory: MemoryBenchmark.Run(category, seconds, Report, cancel); break;
                             case Category.Disk: DiskBenchmark.Run(category, diskTestDir, seconds, Report, cancel); break;
                         }
@@ -104,7 +114,7 @@ namespace QuickBenchmark.Bench
             return result;
         }
 
-        private static IReadOnlyList<GpuAdapter> FindAdapters()
+        public static IReadOnlyList<GpuAdapter> FindAdapters()
         {
             try { return GpuBenchmark.FindAdapters(); }
             catch (Exception ex)
@@ -114,10 +124,10 @@ namespace QuickBenchmark.Bench
             }
         }
 
-        private static void RunGraphics(BenchmarkResult result, CategoryResult category, double seconds, Action<double> report,
+        private static void RunGraphics(GpuAdapter tested, BenchmarkResult result, CategoryResult category, double seconds, Action<double> report,
             Action coolDown, ThermalResult thermal, CancellationToken cancel)
         {
-            using (var gpu = new GpuBenchmark())
+            using (var gpu = new GpuBenchmark(tested))
             {
                 result.Gpu = gpu.AdapterName;
                 result.SoftwareGpu = gpu.IsSoftware;

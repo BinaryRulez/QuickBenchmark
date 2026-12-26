@@ -66,6 +66,41 @@ Temperatures are read without administrator rights and without a driver. Graphic
 report theirs. The processor's comes from the motherboard's ACPI sensor, or from the graphics part built
 into the processor; it is approximate, and many PCs do not report it at all.
 
+## Several graphics chips
+
+On a PC with a graphics card and graphics built into the processor, a normal run always tests the
+graphics card. **Test the integrated graphics** (window or menu) does a full run with the other chip.
+The results name the chip that was tested. If only the integrated one is listed, the graphics card is
+probably switched off in the laptop manufacturer's app.
+
+## Laptop performance profiles
+
+Most laptops have several performance profiles, often on a key such as Fn+Q or Fn+F5. The results show
+the one in use: eco, standard, full power or custom.
+
+| Laptop | How the profile is found |
+|---|---|
+| ASUS (ROG, TUF, Vivobook, Zenbook) | Read from the firmware |
+| Lenovo (Legion, LOQ) | Read from the firmware, which often answers only to an administrator: click the profile, then *Detect the current profile* |
+| Others | Guessed from the Windows power mode, which can differ from the manufacturer's: check it, and click the profile to correct it |
+
+Quick Benchmark never changes the profile. For a slower profile, it estimates what a faster one would bring:
+
+| Change | Processor, all cores | Graphics card |
+|---|---|---|
+| Standard to full power | about +8 % (0 to +15 %) | about +8 % (0 to +25 %) |
+| Eco to standard | about +5 % (0 to +20 %) | about +45 % (+20 to +60 %) |
+| Eco to full power | about +13 % (+5 to +25 %) | about +57 % (+20 to +80 %) |
+
+These are typical values from a few published tests of gaming laptops
+([Zephyrus G14](https://www.notebookcheck.net/One-of-the-best-compact-gaming-laptops-gets-a-brighter-OLED-Asus-ROG-Zephyrus-G14-2026-Review.1321952.0.html),
+[Strix G17](https://www.notebookcheck.net/Asus-ROG-Strix-G17-G713PI-Gaming-laptop-impresses-in-the-test-with-the-new-Ryzen-9.701633.0.html),
+[Legion Pro 5 RTX 4070](https://www.notebookcheck.net/Ryzen-7-7745HX-performance-debut-Lenovo-Legion-Pro-5-16-Gen-8-laptop-review.717942.0.html),
+[Legion Pro 5 RTX 4050](https://www.notebookcheck.net/Lenovo-Legion-Pro-5-16ARX8-review-Gaming-laptop-with-RTX-4050-in-great-form.737696.0.html),
+[Zephyrus G16](https://techonramen.com/best-armoury-crate-settings/)), and laptops differ a lot.
+Run the benchmark once in each profile to get the real difference on yours. There is no estimate for a
+custom profile, on battery or on a desktop PC.
+
 ## Game estimates
 
 The **Games** tab estimates the average FPS of seven games that have lasted for years, at 1080p, 1440p

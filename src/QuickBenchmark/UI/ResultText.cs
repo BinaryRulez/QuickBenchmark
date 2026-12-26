@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Text;
 using QuickBenchmark.Bench;
@@ -9,7 +10,10 @@ namespace QuickBenchmark.UI
     /// <summary>Text versions of a result: window lines and the clipboard export.</summary>
     internal static class ResultText
     {
-        public static string Hardware(BenchmarkResult r, Strings t) => t.Format(t.HardwareFormat, r.Cpu, r.Threads, r.Gpu ?? "?", r.RamGb);
+        public static string Hardware(BenchmarkResult r, Strings t) => t.Format(t.HardwareFormat, r.Cpu, r.Threads,
+            r.IntegratedGpu ? t.Format(t.IntegratedGpuFormat, r.Gpu) : r.Gpu ?? "?", r.RamGb);
+
+        public static string TestButton(GpuAdapter gpu, Strings t) => gpu.Integrated ? t.TestIntegrated : t.Format(t.TestOtherGpuFormat, gpu.Name);
 
         public static string Details(CategoryResult c, Strings t) => c.Error != null
             ? t.Format(t.NotMeasuredFormat, c.Error)
@@ -24,6 +28,33 @@ namespace QuickBenchmark.UI
             int s = (int)Math.Round(r.DurationSeconds.Value);
             string text = t.Format(t.DurationFormat, s < 60 ? s + " s" : s / 60 + " min " + (s % 60).ToString("00") + " s");
             return r.LimitedThrottling ? text + ", " + t.LimitedThrottling : text;
+        }
+
+        /// <summary>"Profile: Standard (from Windows, please check)".</summary>
+        public static string Profile(BenchmarkResult r, Strings t)
+        {
+            string name = r.Profile.HasValue ? t.Profiles[r.Profile.Value] : t.ProfileUnknown;
+            if (r.Profile.HasValue && r.ProfileSource != ProfileSource.Manufacturer)
+                name += " (" + (r.ProfileSource == ProfileSource.User ? t.ProfileByUser : t.ProfileFromWindows) + ")";
+            return t.Format(t.ProfileFormat, name);
+        }
+
+        /// <summary>One text per faster profile, or the reason why there is no estimate; empty when there is nothing to say.</summary>
+        public static string[] Gains(BenchmarkResult r, IReadOnlyList<BenchmarkResult> history, Strings t, bool ranges)
+        {
+            if (!r.IsLaptop) return new string[0];
+            if (r.Profile == PerformanceProfile.Custom) return new[] { t.ProfileCustomNote };
+            if (r.OnBattery) return new[] { t.ProfileBatteryNote };
+            if (r.Profile == PerformanceProfile.Full) return new[] { t.ProfileFastestNote };
+            string Percent(double v) => v.ToString("+0;-0;0", t.Culture) + " %";
+            string One(double v, double low, double high, bool measured) =>
+                measured ? Percent(100 * v)
+                : "≈ " + Percent(100 * v) + (ranges ? " (" + t.Format(t.GainRange, Percent(100 * low), Percent(100 * high)) + ")" : "");
+            var gains = ProfileGain.Estimate(r, history);
+            if (gains.Count == 0 && r.IntegratedGpu && r.Profile.HasValue) return new[] { t.GainIntegratedNote };
+            return gains.Select(g =>
+                t.Format(t.GainFormat, t.Profiles[g.Target], One(g.Cpu, g.CpuLow, g.CpuHigh, g.Measured), One(g.Gpu, g.GpuLow, g.GpuHigh, g.Measured))
+                + (g.Measured ? " (" + t.GainsMeasured + ")" : "")).ToArray();
         }
 
         /// <summary>The estimates of one game at 1080p, 1440p and 4K.</summary>
@@ -42,7 +73,7 @@ namespace QuickBenchmark.UI
         {
             warning = false;
             if (r.CpuThermal == null || r.GpuThermal == null) return null;
-            var parts = new System.Collections.Generic.List<string>();
+            var parts = new List<string>();
             var cpu = r.CpuThermal.Verdict(ThermalMonitor.HotCpu);
             var gpu = r.GpuThermal.Verdict(ThermalMonitor.HotGpu);
             if (cpu == Bench.Throttling.Thermal) parts.Add(t.CpuThrottling);
@@ -55,12 +86,15 @@ namespace QuickBenchmark.UI
             return string.Join("  ·  ", parts);
         }
 
-        public static string Export(BenchmarkResult r, Strings t)
+        public static string Export(BenchmarkResult r, IReadOnlyList<BenchmarkResult> history, Strings t)
         {
             var sb = new StringBuilder();
             sb.AppendLine("Quick Benchmark " + r.AppVersion + " · " + r.Date.LocalDateTime.ToString(t.DateFormat, t.Culture));
             sb.AppendLine(Hardware(r, t));
+            if (!string.IsNullOrEmpty(r.OtherGpus)) sb.AppendLine(t.Format(t.OtherGpusFormat, r.OtherGpus));
+            if (r.Model != null) sb.AppendLine(r.Model);
             sb.AppendLine(r.Windows);
+            if (r.IsLaptop) sb.AppendLine(Profile(r, t));
             if (r.DurationSeconds.HasValue) sb.AppendLine(Duration(r, t));
             if (r.SoftwareGpu) sb.AppendLine(t.SoftwareGpu);
             if (r.OnBattery) sb.AppendLine(t.OnBattery);
@@ -74,6 +108,13 @@ namespace QuickBenchmark.UI
                 sb.AppendLine(t.Categories[c.Category] + " : " + Score(c.Score, t) + "  (" + Details(c, t) + ")");
             sb.AppendLine();
             sb.AppendLine(t.ReferenceNote);
+            var gains = Gains(r, history, t, true);
+            if (gains.Length > 0)
+            {
+                sb.AppendLine();
+                if (ProfileGain.Estimate(r, history).Any(g => !g.Measured)) sb.AppendLine(t.GainsTypical);
+                foreach (string gain in gains) sb.AppendLine(gain);
+            }
             foreach (Quality q in Enum.GetValues(typeof(Quality)))
             {
                 if (!GameEstimator.Estimate(GameEstimator.Games[0], r, Resolution.FullHd, q).HasValue) break;

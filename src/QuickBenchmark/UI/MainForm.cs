@@ -17,8 +17,8 @@ namespace QuickBenchmark.UI
     internal sealed class MainForm : Form
     {
         // Layout in pixels at 100 % scaling.
-        private const int W = 760, H = 630, Pad = 24;
-        private const int RowsTop = 192, RowHeight = 58, HistoryTop = RowsTop + 5 * RowHeight + 8, HistoryRow = 22, HistoryRows = 4;
+        private const int W = 760, H = 676, Pad = 24;
+        private const int RowsTop = 238, RowHeight = 58, HistoryTop = RowsTop + 5 * RowHeight + 8, HistoryRow = 22, HistoryRows = 4;
 
         private static readonly Color Back = Color.FromArgb(24, 26, 33), Track = Color.FromArgb(46, 50, 62), Fore = Color.FromArgb(240, 242, 247),
             Dim = Color.FromArgb(160, 167, 184), Accent = Color.FromArgb(255, 200, 30), Warning = Color.FromArgb(255, 150, 90),
@@ -26,7 +26,8 @@ namespace QuickBenchmark.UI
 
         private readonly History _history;
         private readonly float _scale;
-        private readonly Button _run = new Button(), _copy = new Button();
+        private readonly Button _run = new Button(), _copy = new Button(), _profile = new Button(), _otherGpu = new Button();
+        private readonly ContextMenuStrip _profileMenu = new ContextMenuStrip();
         private readonly Button _scoresTab = new Button(), _gamesTab = new Button(), _medium = new Button(), _maximum = new Button();
         private readonly CheckBox _limit = new CheckBox();
         private readonly Settings _settings;
@@ -34,9 +35,12 @@ namespace QuickBenchmark.UI
         private BenchmarkResult _shown;
         private BenchmarkProgress? _progress;
         private int _firstHistoryRow;
+        private IReadOnlyList<GpuAdapter> _otherGpus = new GpuAdapter[0];
         private bool _showGames;
         private Quality _quality = Quality.Maximum;
 
+        /// <summary>With the name of the graphics adapter.</summary>
+        public event Action<string> RunOnGpuRequested;
         public event EventHandler RunRequested, CancelRequested, OptionChanged;
 
         public MainForm(History history, Settings settings)
@@ -71,6 +75,15 @@ namespace QuickBenchmark.UI
             SetUpToggle(_gamesTab, new Rectangle(W - Pad - 90, 10, 90, 26), () => _showGames = true);
             SetUpToggle(_medium, new Rectangle(Pad, RowsTop, 130, 24), () => _quality = Quality.Medium);
             SetUpToggle(_maximum, new Rectangle(Pad + 134, RowsTop, 130, 24), () => _quality = Quality.Maximum);
+            SetUpButton(_otherGpu, new Rectangle(W - Pad - 200, 160, 200, 28), Track, Fore);
+            _otherGpu.Font = _small;
+            _otherGpu.AutoEllipsis = true;
+            _otherGpu.Click += (s, e) => RunOnGpuRequested?.Invoke(_otherGpus[0].Name);
+            SetUpButton(_profile, new Rectangle(Pad, 200, 100, 22), Track, Fore);
+            _profile.Font = _small;
+            _profile.AutoSize = true;
+            _profile.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+            _profile.Click += (s, e) => ShowProfileMenu();
             _limit.Bounds = new Rectangle(S(W - Pad - 300), S(54), S(300), S(24));
             _limit.CheckAlign = ContentAlignment.MiddleRight;
             _limit.TextAlign = ContentAlignment.MiddleRight;
@@ -97,6 +110,13 @@ namespace QuickBenchmark.UI
             ApplyTexts();
         }
 
+        /// <summary>The graphics adapters that a normal run does not test.</summary>
+        public void SetOtherGpus(IReadOnlyList<GpuAdapter> gpus)
+        {
+            _otherGpus = gpus;
+            ApplyTexts();
+        }
+
         public void ShowResult(BenchmarkResult result)
         {
             _shown = result;
@@ -113,6 +133,12 @@ namespace QuickBenchmark.UI
             _limit.Checked = _settings.LimitThrottling;
             _limit.Visible = !_progress.HasValue;
             _copy.Visible = _shown != null && !_progress.HasValue;
+            // Not read back from Visible, which is false as long as the window itself is hidden.
+            bool otherGpu = _otherGpus.Count > 0 && !_progress.HasValue, profile = _shown != null && _shown.IsLaptop && !_progress.HasValue;
+            _otherGpu.Visible = otherGpu;
+            if (otherGpu) _otherGpu.Text = ResultText.TestButton(_otherGpus[0], t);
+            _profile.Visible = profile;
+            if (profile) _profile.Text = ResultText.Profile(_shown, t) + "  ▾";
             _scoresTab.Text = t.TabScores;
             _gamesTab.Text = t.TabGames;
             _medium.Text = t.Qualities[Quality.Medium];
@@ -139,11 +165,41 @@ namespace QuickBenchmark.UI
             Activate();
         }
 
+        private void ShowProfileMenu()
+        {
+            var t = L.T;
+            var run = _shown;
+            _profileMenu.Items.Clear();
+            foreach (PerformanceProfile p in Enum.GetValues(typeof(PerformanceProfile)))
+                _profileMenu.Items.Add(new ToolStripMenuItem(t.Profiles[p], null, (s, e) => SetProfile(run, p, ProfileSource.User)) { Checked = run.Profile == p });
+            // The other manufacturers either answer without administrator rights or cannot be read.
+            if (ProfileReader.IsLenovo && run == _history.Runs.FirstOrDefault())
+            {
+                _profileMenu.Items.Add(new ToolStripSeparator());
+                _profileMenu.Items.Add(t.ProfileDetect, null, async (s, e) =>
+                {
+                    var found = await System.Threading.Tasks.Task.Run((Func<PerformanceProfile?>)ProfileReader.ReadElevated);
+                    if (IsDisposed) return;
+                    if (found.HasValue) SetProfile(run, found, ProfileSource.Manufacturer);
+                    else MessageBox.Show(this, t.ProfileNotDetected, "Quick Benchmark", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                });
+            }
+            _profileMenu.Show(_profile, new Point(0, _profile.Height));
+        }
+
+        private void SetProfile(BenchmarkResult run, PerformanceProfile? profile, ProfileSource source)
+        {
+            run.Profile = profile;
+            run.ProfileSource = source;
+            _history.Save();
+            ApplyTexts();
+        }
+
         private void CopyResults()
         {
             try
             {
-                Clipboard.SetText(ResultText.Export(_shown, L.T));
+                Clipboard.SetText(ResultText.Export(_shown, _history.Runs, L.T));
                 _copy.Text = L.T.Copied;
             }
             catch (System.Runtime.InteropServices.ExternalException ex) { Log.Error("Clipboard", ex); } // held by another app
@@ -248,8 +304,12 @@ namespace QuickBenchmark.UI
                     _small, Dim, Pad, 144, 500, 18);
             string status = ResultText.Throttling(_shown, t, out bool throttled);
             string warning = throttled ? status : _shown.SoftwareGpu ? t.SoftwareGpu : _shown.OnBattery ? t.OnBattery : null;
-            if (warning != null) Write(g, warning, _small, Warning, Pad, 162, W - 2 * Pad, 18);
-            else if (status != null) Write(g, status, _small, Good, Pad, 162, W - 2 * Pad, 18);
+            if (warning != null) Write(g, warning, _small, Warning, Pad, 162, 490, 34);
+            else if (status != null) Write(g, status, _small, Good, Pad, 162, 490, 18);
+            if (!_profile.Visible) return;
+            float x = _profile.Right / _scale + 12;
+            var gains = ResultText.Gains(_shown, _history.Runs, t, false);
+            Write(g, string.Join("\n", gains), _small, Dim, x, gains.Length > 1 ? 196 : 204, W - Pad - x, 36);
         }
 
         private void PaintCategory(Graphics g, Strings t, Category c, int y)
@@ -306,7 +366,7 @@ namespace QuickBenchmark.UI
                 float y = HistoryTop + 24 + line++ * HistoryRow;
                 if (r == _shown)
                     using (var brush = new SolidBrush(Selected)) g.FillRectangle(brush, R(Pad - 8, y - 2, W - 2 * Pad + 16, HistoryRow));
-                Row(y, r.Date.LocalDateTime.ToString(t.DateFormat, t.Culture),
+                Row(y, r.Date.LocalDateTime.ToString(t.DateFormat, t.Culture) + (r.IntegratedGpu ? " · " + t.IntegratedRun : ""),
                     new[] { r.Overall }.Concat(categories.Select(c => r[c]?.Score)).Select(s => ResultText.Score(s, t)), _small, Fore);
             }
         }
@@ -362,6 +422,7 @@ namespace QuickBenchmark.UI
         protected override void Dispose(bool disposing)
         {
             base.Dispose(disposing);
+            if (disposing) _profileMenu.Dispose();
             if (disposing) foreach (var f in new[] { _title, _huge, _bold, _normal, _small }) f?.Dispose();
         }
     }

@@ -30,6 +30,14 @@ namespace QuickBenchmark.Core
         // Temperatures: {0} = degrees or percentage
         public string LimitThrottling, Cooling, CpuTemperatureFormat, GpuTemperatureFormat, TemperatureUnknown, MaxTemperaturesFormat;
         public string NoThrottling, CpuThrottling, GpuThrottling, CpuSlowdownFormat, GpuSlowdownFormat, LimitedThrottling;
+        // Several graphics chips: {0} = name
+        public string TestIntegrated, TestOtherGpuFormat, IntegratedGpuFormat, OtherGpusFormat, IntegratedRun, GainIntegratedNote;
+        // Performance profiles: {0} = profile
+        public string ProfileFormat, ProfileUnknown, ProfileFromWindows, ProfileByUser, ProfileDetect, ProfileNotDetected, ProfileCustomNote, ProfileBatteryNote, ProfileFastestNote;
+        /// <summary>{0} = profile, {1} = processor, {2} = graphics card.</summary>
+        public string GainFormat;
+        public string GainsTypical, GainsMeasured, GainRange;
+        public Dictionary<PerformanceProfile, string> Profiles;
         public string DurationFormat;     // {0} = "42 s" or "1 min 05 s"
         public Dictionary<Category, string> Categories;
         public Dictionary<Category, string> ShortCategories;
@@ -56,6 +64,32 @@ namespace QuickBenchmark.Core
             CpuSlowdownFormat = "CPU {0:0} % slower at the end (heat or power limit)",
             GpuSlowdownFormat = "Graphics {0:0} % slower at the end (heat or power limit)",
             LimitedThrottling = "with cooling pauses",
+            TestIntegrated = "Test the integrated graphics",
+            TestOtherGpuFormat = "Test {0}",
+            IntegratedGpuFormat = "{0} (integrated)",
+            OtherGpusFormat = "Other graphics chip, not tested: {0}",
+            IntegratedRun = "integrated",
+            GainIntegratedNote = "Run the test in each profile to measure the gain",
+            ProfileFormat = "Profile: {0}",
+            ProfileUnknown = "unknown",
+            ProfileFromWindows = "from Windows, please check",
+            ProfileByUser = "set by you",
+            ProfileDetect = "Detect the current profile (administrator)…",
+            ProfileNotDetected = "The profile could not be detected. Choose it from the list.",
+            ProfileCustomNote = "Custom profile: no estimate possible",
+            ProfileBatteryNote = "On battery: plug in for an estimate",
+            ProfileFastestNote = "Already the fastest profile",
+            GainFormat = "{0}: CPU {1}, graphics {2}",
+            GainsTypical = "Possible gains, estimated from published tests of other laptops",
+            GainsMeasured = "measured on this PC",
+            GainRange = "{0} to {1}",
+            Profiles = new Dictionary<PerformanceProfile, string>
+            {
+                [PerformanceProfile.Eco] = "Eco",
+                [PerformanceProfile.Standard] = "Standard",
+                [PerformanceProfile.Full] = "Full power",
+                [PerformanceProfile.Custom] = "Custom",
+            },
             MenuLanguage = "Language",
             MenuLanguageSystem = "System default",
             MenuCheckUpdates = "Check for updates",
@@ -159,6 +193,32 @@ namespace QuickBenchmark.Core
             CpuSlowdownFormat = "Processeur ralenti de {0:0} % en fin de test (chaleur ou limite de puissance)",
             GpuSlowdownFormat = "Carte graphique ralentie de {0:0} % en fin de test (chaleur ou limite de puissance)",
             LimitedThrottling = "avec pauses de refroidissement",
+            TestIntegrated = "Tester le chipset intégré",
+            TestOtherGpuFormat = "Tester {0}",
+            IntegratedGpuFormat = "{0} (intégré)",
+            OtherGpusFormat = "Autre chipset graphique, non testé : {0}",
+            IntegratedRun = "intégré",
+            GainIntegratedNote = "Lance le test dans chaque profil pour mesurer le gain",
+            ProfileFormat = "Profil : {0}",
+            ProfileUnknown = "inconnu",
+            ProfileFromWindows = "d'après Windows, à vérifier",
+            ProfileByUser = "indiqué par toi",
+            ProfileDetect = "Détecter le profil actuel (administrateur)…",
+            ProfileNotDetected = "Le profil n'a pas pu être détecté. Choisis-le dans la liste.",
+            ProfileCustomNote = "Profil personnalisé : aucune estimation possible",
+            ProfileBatteryNote = "Sur batterie : branche le PC pour une estimation",
+            ProfileFastestNote = "Déjà le profil le plus rapide",
+            GainFormat = "{0} : processeur {1}, graphique {2}",
+            GainsTypical = "Gains possibles, estimés d'après des tests publiés sur d'autres laptops",
+            GainsMeasured = "mesuré sur ce PC",
+            GainRange = "{0} à {1}",
+            Profiles = new Dictionary<PerformanceProfile, string>
+            {
+                [PerformanceProfile.Eco] = "Éco",
+                [PerformanceProfile.Standard] = "Standard",
+                [PerformanceProfile.Full] = "Full power",
+                [PerformanceProfile.Custom] = "Personnalisé",
+            },
             MenuLanguage = "Langue",
             MenuLanguageSystem = "Langue du système",
             MenuCheckUpdates = "Rechercher une mise à jour",
