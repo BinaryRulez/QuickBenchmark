@@ -25,6 +25,7 @@ namespace QuickBenchmark.Core
         public string HardwareFormat;     // {0} cpu, {1} threads, {2} gpu, {3} RAM
         public string SoftwareGpu, OnBattery, ReferenceNote;
         public string DateFormat;
+        public string DurationFormat;     // {0} = "42 s" or "1 min 05 s"
         public Dictionary<Category, string> Categories;
         public Dictionary<Category, string> ShortCategories;
         /// <summary>{0} = value.</summary>
@@ -75,6 +76,7 @@ namespace QuickBenchmark.Core
             OnBattery = "Measured on battery: plug the PC in for its full speed",
             ReferenceNote = "1,000 points ≈ a mid-range PC (provisional estimate)",
             DateFormat = "MMM d, yyyy HH:mm",
+            DurationFormat = "Test duration: {0}",
             Categories = new Dictionary<Category, string>
             {
                 [Category.CpuSingle] = "CPU, one core",
@@ -157,6 +159,7 @@ namespace QuickBenchmark.Core
             OnBattery = "Mesuré sur batterie : branche le PC pour sa pleine vitesse",
             ReferenceNote = "1 000 points ≈ un PC de milieu de gamme (estimation provisoire)",
             DateFormat = "d MMM yyyy HH:mm",
+            DurationFormat = "Durée du test : {0}",
             Categories = new Dictionary<Category, string>
             {
                 [Category.CpuSingle] = "Processeur, un cœur",

@@ -44,6 +44,20 @@ namespace QuickBenchmark.Tests
             Assert.Contains("no driver", ResultText.Export(r, Strings.En));
         }
 
+        [Theory]
+        [InlineData(41.6, "Test duration: 42 s")]
+        [InlineData(59.7, "Test duration: 1 min 00 s")]
+        [InlineData(65, "Test duration: 1 min 05 s")]
+        public void DurationIsPartOfTheResults(double seconds, string expected)
+        {
+            var r = Make(1);
+            Assert.Null(ResultText.Duration(r, Strings.En));
+            r.DurationSeconds = seconds;
+            var saved = BenchmarkResult.FromJson(Json.ParseObject(Json.Serialize(r.ToJson())));
+            Assert.Equal(expected, ResultText.Duration(saved, Strings.En));
+            Assert.Contains(expected, ResultText.Export(saved, Strings.En));
+        }
+
         [Fact]
         public void HistoryIsSavedNewestFirst()
         {
