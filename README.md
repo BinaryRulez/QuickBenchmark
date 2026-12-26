@@ -9,6 +9,8 @@ graphics card, memory and disk.
 
 ![The main window](docs/window.png)
 
+*Taken on a small cloud server without a graphics card, hence the low scores.*
+
 ## Use
 
 Quick Benchmark lives in the notification area as a **lightning bolt**.

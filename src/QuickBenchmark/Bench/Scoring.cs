@@ -7,23 +7,24 @@ namespace QuickBenchmark.Bench
     /// <summary>
     /// Turns raw measurements into points. 1000 points = the reference value of a metric; twice as fast = 2000.
     /// The references are ESTIMATES for a mid-range desktop PC (6 cores / 12 threads, GeForce RTX 3060 class GPU,
-    /// dual-channel DDR4-3200, PCIe 3 NVMe SSD). Changing one changes every score: past runs are rescored too,
+    /// dual-channel DDR4-3200, PCIe 3 NVMe SSD). The CPU ones are extrapolated from a run on an AMD EPYC 7763 core.
+    /// Changing one changes every score: past runs are rescored too,
     /// because only raw measurements are stored.
     /// </summary>
     internal static class Scoring
     {
         public static readonly IReadOnlyDictionary<Metric, double> Reference = new Dictionary<Metric, double>
         {
-            [Metric.Integer] = 700,              // MB/s
-            [Metric.FloatingPoint] = 45,         // million body interactions/s
-            [Metric.Compression] = 300,          // MB/s
-            [Metric.Sorting] = 14,               // million keys/s
-            [Metric.IntegerMulti] = 5000,
-            [Metric.FloatingPointMulti] = 330,
-            [Metric.CompressionMulti] = 2200,
-            [Metric.SortingMulti] = 100,
+            [Metric.Integer] = 620,              // MB/s
+            [Metric.FloatingPoint] = 270,        // million body interactions/s
+            [Metric.Compression] = 360,          // MB/s
+            [Metric.Sorting] = 23,               // million keys/s
+            [Metric.IntegerMulti] = 4800,
+            [Metric.FloatingPointMulti] = 1550,
+            [Metric.CompressionMulti] = 3000,
+            [Metric.SortingMulti] = 210,
             [Metric.GpuCompute] = 10000,         // GFLOPS
-            [Metric.GpuPixels] = 500,            // frames/s, 1920x1080
+            [Metric.GpuPixels] = 700,            // frames/s, 1920x1080
             [Metric.GpuScene] = 700,             // frames/s, 1920x1080
             [Metric.MemoryCopy] = 18,            // GB/s copied
             [Metric.MemoryLatency] = 85,         // ns, lower is better
