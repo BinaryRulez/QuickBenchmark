@@ -40,19 +40,23 @@ namespace QuickBenchmark.Bench
         };
 
         /// <summary>Null when a score is missing or when there is no real graphics card.</summary>
-        public static int? Estimate(GameProfile game, BenchmarkResult result, Resolution resolution, Quality quality)
+        /// <param name="change">Estimates for another performance profile than the one of the run.</param>
+        public static int? Estimate(GameProfile game, BenchmarkResult result, Resolution resolution, Quality quality, ProfileGain change = null)
         {
+            if (change != null && change.Measured) return Estimate(game, change.Run, resolution, quality);
             if (result == null || result.SoftwareGpu) return null;
             int? single = result[Category.CpuSingle]?.Score, multi = result[Category.CpuMulti]?.Score, graphics = result[Category.Graphics]?.Score;
             if (!(single > 0 && multi > 0 && graphics > 0)) return null;
 
             // Games depend mostly on the speed of one core, and gain nothing from dozens of them.
             double processor = Math.Pow(single.Value, 0.75) * Math.Pow(Math.Min(multi.Value, 1.5 * single.Value), 0.25) / 1000;
+            // The gain is that of all the cores; the few that a game uses are held back about half as much.
+            if (change != null) processor *= Math.Sqrt(1 + change.Cpu);
             double cpu = game.CpuFps * processor;
 
             bool maximum = quality == Quality.Maximum;
             double pixels = resolution == Resolution.UltraHd ? 4 : resolution == Resolution.Qhd ? 16 / 9.0 : 1;
-            double gpu = (maximum ? game.GpuMaximum : game.GpuMedium) * graphics.Value / 1000
+            double gpu = (maximum ? game.GpuMaximum : game.GpuMedium) * graphics.Value / 1000 * (1 + (change?.Gpu ?? 0))
                 / Math.Pow(pixels, maximum ? game.PixelsMaximum : game.PixelsMedium);
 
             // A smooth minimum: when both are close, each one slows the other a little.

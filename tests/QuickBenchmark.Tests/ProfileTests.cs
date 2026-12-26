@@ -77,6 +77,22 @@ namespace QuickBenchmark.Tests
         }
 
         [Fact]
+        public void GameEstimatesFollowTheProfile()
+        {
+            var standard = Run("Standard");
+            int Fps(ProfileGain change) => GameEstimator.Estimate(GameEstimator.Games[6], standard, Resolution.Qhd, Quality.Maximum, change).Value;
+            var alone = new[] { standard };
+            int eco = Fps(ProfileGain.To(PerformanceProfile.Eco, standard, alone)), full = Fps(ProfileGain.To(PerformanceProfile.Full, standard, alone));
+            Assert.True(eco < Fps(null) && Fps(null) <= full, eco + " " + Fps(null) + " " + full);
+
+            // A real run in the other profile replaces the estimate.
+            var measured = ProfileGain.To(PerformanceProfile.Full, standard, new[] { standard, Run("Full", 2) });
+            Assert.Equal(GameEstimator.Estimate(GameEstimator.Games[6], Run("Full", 2), Resolution.Qhd, Quality.Maximum), Fps(measured));
+            Assert.Null(ProfileGain.To(PerformanceProfile.Standard, standard, alone));
+            Assert.Null(ProfileGain.To(PerformanceProfile.Full, Run("Custom"), alone));
+        }
+
+        [Fact]
         public void NothingOnBatteryOrOnADesktop()
         {
             var battery = Run("Standard");

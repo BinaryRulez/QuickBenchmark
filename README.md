@@ -114,6 +114,9 @@ The **Games** tab estimates the average FPS of seven games that have lasted for 
 and 4K, in medium and maximum quality. **No game is run**: the numbers are computed from your scores.
 Expect errors of about 30 %, and treat them as an order of magnitude.
 
+On a laptop, choose **eco, standard or full power** above the table to see the estimates for that profile.
+They use this PC's last run in that profile, or the typical differences listed above when there is none.
+
 For each game, the processor scores give the frame rate the processor can prepare, the graphics score
 the frame rate the graphics card can draw at that resolution, and the slower of the two decides
 ([`GameEstimator.cs`](src/QuickBenchmark/Bench/GameEstimator.cs)). The estimates assume native
