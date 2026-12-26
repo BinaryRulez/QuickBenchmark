@@ -11,7 +11,7 @@ namespace QuickBenchmark.Core
         public CultureInfo Culture;
 
         // Menu
-        public string MenuRun, MenuCancel, MenuOpen, MenuGames, MenuLimitThrottling, MenuLanguage, MenuLanguageSystem, MenuCheckUpdates, MenuInstallUpdateFormat,
+        public string MenuRun, MenuCancel, MenuOpen, MenuGames, MenuAdministrator, AdministratorRefused, MenuLanguage, MenuLanguageSystem, MenuCheckUpdates, MenuInstallUpdateFormat,
             MenuAboutFormat, MenuQuit;
 
         // Tray messages
@@ -28,12 +28,17 @@ namespace QuickBenchmark.Core
         public string DateFormat;
         public Dictionary<Quality, string> Qualities;
         // Temperatures: {0} = degrees or percentage
-        public string LimitThrottling, Cooling, CpuTemperatureFormat, GpuTemperatureFormat, TemperatureUnknown, MaxTemperaturesFormat;
-        public string NoThrottling, CpuThrottling, GpuThrottling, CpuSlowdownFormat, GpuSlowdownFormat, LimitedThrottling;
+        public string CpuTemperatureFormat, GpuTemperatureFormat, TemperatureUnknown, MaxTemperaturesFormat;
+        public string NoThrottling, CpuThrottling, GpuThrottling, CpuSlowdownFormat, GpuSlowdownFormat;
+        /// <summary>{0} = number of times, {1} = seconds.</summary>
+        public string ThrottlingOnceFormat, ThrottlingTimesFormat;
+        /// <summary>{0} = percentage.</summary>
+        public string ThrottlingSlowdownFormat;
+        public string ThrottlingEffect;
         // Several graphics chips: {0} = name
         public string TestIntegrated, TestOtherGpuFormat, IntegratedGpuFormat, OtherGpusFormat, IntegratedRun, GainIntegratedNote;
         // Performance profiles: {0} = profile
-        public string ProfileFormat, ProfileUnknown, ProfileFromWindows, ProfileByUser, ProfileDetect, ProfileNotDetected, ProfileCustomNote, ProfileBatteryNote, ProfileFastestNote;
+        public string ProfileFormat, ProfileUnknown, ProfileFromWindows, ProfileByUser, ProfileCustomNote, ProfileBatteryNote, ProfileFastestNote;
         /// <summary>{0} = profile, {1} = processor, {2} = graphics card.</summary>
         public string GainFormat;
         public string GainsTypical, GainsMeasured, GainRange;
@@ -51,9 +56,8 @@ namespace QuickBenchmark.Core
             MenuCancel = "Stop the benchmark",
             MenuOpen = "Open Quick Benchmark",
             MenuGames = "Game FPS estimates",
-            MenuLimitThrottling = "Limit thermal throttling during the test",
-            LimitThrottling = "Limit thermal throttling (longer)",
-            Cooling = "Cooling down…",
+            MenuAdministrator = "Read the CPU temperature and profile (administrator)",
+            AdministratorRefused = "No CPU temperature without administrator rights. You can turn it back on in the menu.",
             CpuTemperatureFormat = "CPU {0}",
             GpuTemperatureFormat = "graphics {0}",
             TemperatureUnknown = "not reported",
@@ -63,7 +67,10 @@ namespace QuickBenchmark.Core
             GpuThrottling = "Thermal throttling: graphics card",
             CpuSlowdownFormat = "CPU {0:0} % slower at the end (heat or power limit)",
             GpuSlowdownFormat = "Graphics {0:0} % slower at the end (heat or power limit)",
-            LimitedThrottling = "with cooling pauses",
+            ThrottlingOnceFormat = "once, {1:0} s",
+            ThrottlingTimesFormat = "{0} times, {1:0} s in all",
+            ThrottlingSlowdownFormat = "{0:0} % slower at the end",
+            ThrottlingEffect = "This lowers the scores.",
             TestIntegrated = "Test the integrated graphics",
             TestOtherGpuFormat = "Test {0}",
             IntegratedGpuFormat = "{0} (integrated)",
@@ -74,8 +81,6 @@ namespace QuickBenchmark.Core
             ProfileUnknown = "unknown",
             ProfileFromWindows = "from Windows, please check",
             ProfileByUser = "set by you",
-            ProfileDetect = "Detect the current profile (administrator)…",
-            ProfileNotDetected = "The profile could not be detected. Choose it from the list.",
             ProfileCustomNote = "Custom profile: no estimate possible",
             ProfileBatteryNote = "On battery: plug in for an estimate",
             ProfileFastestNote = "Already the fastest profile",
@@ -180,9 +185,8 @@ namespace QuickBenchmark.Core
             MenuCancel = "Arrêter le benchmark",
             MenuOpen = "Ouvrir Quick Benchmark",
             MenuGames = "Estimation des FPS en jeu",
-            MenuLimitThrottling = "Limiter le thermal throttling durant le test",
-            LimitThrottling = "Limiter le thermal throttling (plus long)",
-            Cooling = "Refroidissement…",
+            MenuAdministrator = "Lire la température du processeur et le profil (administrateur)",
+            AdministratorRefused = "Pas de température du processeur sans droits administrateur. Tu peux la réactiver dans le menu.",
             CpuTemperatureFormat = "processeur {0}",
             GpuTemperatureFormat = "carte graphique {0}",
             TemperatureUnknown = "non disponible",
@@ -192,7 +196,10 @@ namespace QuickBenchmark.Core
             GpuThrottling = "Thermal throttling : carte graphique",
             CpuSlowdownFormat = "Processeur ralenti de {0:0} % en fin de test (chaleur ou limite de puissance)",
             GpuSlowdownFormat = "Carte graphique ralentie de {0:0} % en fin de test (chaleur ou limite de puissance)",
-            LimitedThrottling = "avec pauses de refroidissement",
+            ThrottlingOnceFormat = "1 fois, {1:0} s",
+            ThrottlingTimesFormat = "{0} fois, {1:0} s au total",
+            ThrottlingSlowdownFormat = "ralenti de {0:0} % en fin de test",
+            ThrottlingEffect = "Cela réduit les scores.",
             TestIntegrated = "Tester le chipset intégré",
             TestOtherGpuFormat = "Tester {0}",
             IntegratedGpuFormat = "{0} (intégré)",
@@ -203,8 +210,6 @@ namespace QuickBenchmark.Core
             ProfileUnknown = "inconnu",
             ProfileFromWindows = "d'après Windows, à vérifier",
             ProfileByUser = "indiqué par toi",
-            ProfileDetect = "Détecter le profil actuel (administrateur)…",
-            ProfileNotDetected = "Le profil n'a pas pu être détecté. Choisis-le dans la liste.",
             ProfileCustomNote = "Profil personnalisé : aucune estimation possible",
             ProfileBatteryNote = "Sur batterie : branche le PC pour une estimation",
             ProfileFastestNote = "Déjà le profil le plus rapide",

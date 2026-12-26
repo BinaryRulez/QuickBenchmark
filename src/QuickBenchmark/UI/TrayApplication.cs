@@ -38,11 +38,10 @@ namespace QuickBenchmark.UI
         {
             _settings = settings;
             _boldFont = new Font(_menu.Font, FontStyle.Bold);
-            _window = new MainForm(_history, settings); // also installs the WinForms synchronization context
+            _window = new MainForm(_history); // also installs the WinForms synchronization context
             _ui = SynchronizationContext.Current;
             _window.RunRequested += (s, e) => StartBenchmark(null);
             _window.RunOnGpuRequested += StartBenchmark;
-            _window.OptionChanged += (s, e) => BuildMenu();
             _window.CancelRequested += (s, e) => _run?.Cancel();
 
             Autostart.Enable(AppInfo.InstalledExe);
@@ -103,7 +102,7 @@ namespace QuickBenchmark.UI
                 BenchmarkResult result = null;
                 try
                 {
-                    result = await BenchmarkRunner.RunAsync(AppInfo.DataDir, _settings.LimitThrottling, gpuName, progress, _run.Token);
+                    result = await BenchmarkRunner.RunAsync(AppInfo.DataDir, gpuName, _settings.UseAdministrator, progress, _run.Token);
                 }
                 catch (OperationCanceledException) { }
                 catch (Exception ex)
@@ -115,6 +114,12 @@ namespace QuickBenchmark.UI
                 if (_exiting) return;
 
                 if (result != null) _history.Add(result);
+                if (result != null && result.AdministratorRefused)
+                {
+                    // Do not ask again at every run.
+                    _settings.UseAdministrator = false;
+                    Notify(L.T.AdministratorRefused, ToolTipIcon.Info);
+                }
                 _window.SetProgress(null);
                 if (result != null) _window.ShowResult(result);
                 _tray.Icon = _idleIcon;
@@ -145,14 +150,16 @@ namespace QuickBenchmark.UI
                 foreach (var gpu in _otherGpus) _menu.Items.Add(ResultText.TestButton(gpu, t), null, (s, e) => StartBenchmark(gpu.Name));
             _menu.Items.Add(t.MenuOpen, null, (s, e) => _window.BringUp());
             _menu.Items.Add(t.MenuGames, null, (s, e) => _window.ShowGames());
-            var limit = new ToolStripMenuItem(t.MenuLimitThrottling) { Checked = _settings.LimitThrottling, Enabled = _run == null };
-            limit.Click += (s, e) =>
+            if (ProfileReader.IsLenovo && ProfileReader.IsLaptop)
             {
-                _settings.LimitThrottling = !_settings.LimitThrottling;
-                BuildMenu();
-                _window.ApplyTexts();
-            };
-            _menu.Items.Add(limit);
+                var administrator = new ToolStripMenuItem(t.MenuAdministrator) { Checked = _settings.UseAdministrator, Enabled = _run == null };
+                administrator.Click += (s, e) =>
+                {
+                    _settings.UseAdministrator = !_settings.UseAdministrator;
+                    BuildMenu();
+                };
+                _menu.Items.Add(administrator);
+            }
             _menu.Items.Add(new ToolStripSeparator());
 
             var language = new ToolStripMenuItem(t.MenuLanguage);

@@ -1,11 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;
-using System.Diagnostics;
 using System.Linq;
-using System.Management;
 using System.Runtime.InteropServices;
-using System.Threading.Tasks;
 using Microsoft.Win32.SafeHandles;
 using QuickBenchmark.Core;
 
@@ -27,9 +24,6 @@ namespace QuickBenchmark.Bench
     /// <summary>Reads the performance profile in use. Never changes it.</summary>
     internal static class ProfileReader
     {
-        /// <summary>Exit code of "--read-profile": this value + the profile.</summary>
-        public const int ExitCodeBase = 100;
-
         public static bool IsLaptop
         {
             get
@@ -44,7 +38,7 @@ namespace QuickBenchmark.Bench
         }
 
         public static bool IsLenovo => HardwareInfo.Manufacturer.IndexOf("LENOVO", StringComparison.OrdinalIgnoreCase) >= 0;
-        private static bool IsAsus => HardwareInfo.Manufacturer.IndexOf("ASUS", StringComparison.OrdinalIgnoreCase) >= 0;
+        internal static bool IsAsus => HardwareInfo.Manufacturer.IndexOf("ASUS", StringComparison.OrdinalIgnoreCase) >= 0;
 
         public static PerformanceProfile? Read(out ProfileSource source)
         {
@@ -60,84 +54,41 @@ namespace QuickBenchmark.Bench
             }
         }
 
-        public static PerformanceProfile? ReadManufacturer()
+        /// <summary>Lenovo laptops: see ElevatedSensors.</summary>
+        private static PerformanceProfile? ReadManufacturer()
         {
             try
             {
                 if (IsAsus) return ReadAsus();
-                if (!IsLenovo) return null;
-                // WMI can hang when a driver misbehaves: never let it hold the benchmark.
-                var task = Task.Run((Func<PerformanceProfile?>)ReadLenovo);
-                if (task.Wait(5000)) return task.Result;
-                Log.Info("Lenovo profile: no answer");
             }
-            catch (AggregateException ex) { Log.Info("Lenovo profile not available: " + ex.InnerException.Message); }
             catch (Exception ex) { Log.Info("Manufacturer profile not available: " + ex.Message); }
             return null;
-        }
-
-        /// <summary>
-        /// Lenovo only answers to an administrator: runs this same exe elevated, for that single reading.
-        /// Windows asks the user first. Null when refused or not available.
-        /// </summary>
-        public static PerformanceProfile? ReadElevated()
-        {
-            try
-            {
-                using (var p = Process.Start(new ProcessStartInfo(AppInfo.CurrentExe, "--read-profile") { UseShellExecute = true, Verb = "runas" }))
-                {
-                    if (!p.WaitForExit(15000)) return null;
-                    int value = p.ExitCode - ExitCodeBase;
-                    return Enum.IsDefined(typeof(PerformanceProfile), value) ? (PerformanceProfile)value : (PerformanceProfile?)null;
-                }
-            }
-            catch (Win32Exception ex) // refused
-            {
-                Log.Info("Elevated profile reading: " + ex.Message);
-                return null;
-            }
-        }
-
-        // ---- Lenovo (Legion, LOQ, IdeaPad Gaming) -------------------------------
-
-        private static PerformanceProfile? ReadLenovo()
-        {
-            using (var type = new ManagementClass(@"root\WMI", "LENOVO_GAMEZONE_DATA", null))
-            using (var instances = type.GetInstances())
-                foreach (ManagementObject o in instances)
-                    using (o)
-                    using (var answer = o.InvokeMethod("GetSmartFanMode", null, null))
-                        return FromLenovo(Convert.ToInt32(answer["Data"]));
-            return null;
-        }
-
-        internal static PerformanceProfile? FromLenovo(int mode)
-        {
-            switch (mode)
-            {
-                case 1: return PerformanceProfile.Eco;          // Quiet, blue light
-                case 2: return PerformanceProfile.Standard;     // Balance, white light
-                case 3: case 224: return PerformanceProfile.Full; // Performance (red light), Extreme
-                case 255: return PerformanceProfile.Custom;
-                default: return null;
-            }
         }
 
         // ---- ASUS (ROG, TUF, Vivobook, Zenbook) -----------------------------------
 
         private const uint AsusPerformanceMode = 0x00120075, AsusFanProfile = 0x00110019;
+        internal const uint AsusCpuTemperature = 0x00120094;
+
+        /// <summary>The ASUS system driver; it also answers without administrator rights.</summary>
+        internal static SafeFileHandle OpenAsus()
+        {
+            if (!IsAsus) throw new NotSupportedException("not an ASUS PC");
+            var driver = CreateFile(@"\\.\ATKACPI", 0xC0000000, 3, IntPtr.Zero, 3, 0x80, IntPtr.Zero);
+            if (driver.IsInvalid) throw new Win32Exception();
+            return driver;
+        }
 
         private static PerformanceProfile? ReadAsus()
         {
-            using (var driver = CreateFile(@"\\.\ATKACPI", 0xC0000000, 3, IntPtr.Zero, 3, 0x80, IntPtr.Zero))
+            using (var driver = OpenAsus())
             {
-                if (driver.IsInvalid) throw new Win32Exception();
                 return FromAsus(AsusStatus(driver, AsusPerformanceMode), false) ?? FromAsus(AsusStatus(driver, AsusFanProfile), true);
             }
         }
 
         /// <summary>Calls the read-only firmware method DSTS. Bit 16 of the answer = supported; the low bits hold the value.</summary>
-        private static uint AsusStatus(SafeFileHandle driver, uint device)
+        internal static uint AsusStatus(SafeFileHandle driver, uint device)
         {
             const uint controlCode = 0x0022240C, dsts = 0x53545344;
             var input = new[] { dsts, 8u, device, 0u };
@@ -235,8 +186,7 @@ namespace QuickBenchmark.Bench
             if (!r.IsLaptop || r.OnBattery || r.SoftwareGpu || !r.Profile.HasValue || !Scores(r, out double cpu, out double gpu)) return gains;
             for (var target = r.Profile.Value + 1; target <= PerformanceProfile.Full; target++)
             {
-                var other = history.FirstOrDefault(h => h.Profile == target && h.Cpu == r.Cpu && h.Gpu == r.Gpu && !h.OnBattery
-                    && h.LimitedThrottling == r.LimitedThrottling && Scores(h, out _, out _));
+                var other = history.FirstOrDefault(h => h.Profile == target && h.Cpu == r.Cpu && h.Gpu == r.Gpu && !h.OnBattery && Scores(h, out _, out _));
                 // The published tests are about graphics cards.
                 if (other == null && r.IntegratedGpu) continue;
                 if (other == null) gains.Add(Typical(r.Profile.Value, target));

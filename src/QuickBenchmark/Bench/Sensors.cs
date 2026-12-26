@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Runtime.InteropServices;
 using System.Text;
+using Microsoft.Win32.SafeHandles;
 using QuickBenchmark.Core;
 
 namespace QuickBenchmark.Bench
@@ -17,20 +18,25 @@ namespace QuickBenchmark.Bench
 
     /// <summary>
     /// Temperatures readable without administrator rights or a kernel driver:
-    /// - processor: the ACPI thermal zones, through Windows performance counters. Many PCs have none, or one
+    /// - processor: the manufacturer's own sensor (ASUS; Lenovo with ElevatedSensors), then the ACPI thermal zones, through Windows performance counters. Many PCs have none, or one
     ///   that never moves. Otherwise the graphics part built into the processor, when it reports a temperature;
     /// - graphics card: NVIDIA's NVML, otherwise the value shown by the Task Manager (any recent driver).
     /// Every source is optional: a failure only leaves the value empty.
     /// </summary>
     internal sealed class Sensors : IDisposable
     {
+        private readonly ElevatedSensors _elevated;
+        private readonly SafeFileHandle _asus;
         private readonly ThermalZones _zones;
         private readonly Nvml _nvml;
         private readonly AdapterTemperature _gpu, _integrated;
 
         /// <param name="tested">The adapter the graphics test uses; null when there is none.</param>
-        public Sensors(IReadOnlyList<GpuAdapter> adapters, GpuAdapter tested)
+        /// <param name="elevated">Null unless the laptop needs it and the user agreed. Not disposed here.</param>
+        public Sensors(IReadOnlyList<GpuAdapter> adapters, GpuAdapter tested, ElevatedSensors elevated)
         {
+            _elevated = elevated;
+            if (ProfileReader.IsAsus) _asus = Try("ASUS temperature", ProfileReader.OpenAsus);
             _zones = Try("Thermal zones", () => new ThermalZones());
             if (tested == null) return;
             if (tested.VendorId == GpuAdapter.Nvidia) _nvml = Try("NVML", () => new Nvml(tested.Name));
@@ -44,14 +50,18 @@ namespace QuickBenchmark.Bench
             var r = new SensorReading();
             double? zone = null;
             if (_zones != null) zone = _zones.Read(out r.CpuThermalLimit);
-            r.Cpu = zone ?? _integrated?.Read();
+            r.Cpu = _elevated?.Cpu ?? ReadAsus() ?? zone ?? _integrated?.Read();
             if (_nvml != null) r.Gpu = _nvml.Read(out r.GpuThermalLimit);
             r.Gpu = r.Gpu ?? _gpu?.Read();
             return r;
         }
 
+        private double? ReadAsus() =>
+            _asus == null ? null : Plausible(ProfileReader.AsusStatus(_asus, ProfileReader.AsusCpuTemperature) & 0xFFFF);
+
         public void Dispose()
         {
+            _asus?.Dispose();
             _zones?.Dispose();
             _nvml?.Dispose();
             _gpu?.Dispose();

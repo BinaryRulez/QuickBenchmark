@@ -29,8 +29,6 @@ namespace QuickBenchmark.UI
         private readonly Button _run = new Button(), _copy = new Button(), _profile = new Button(), _otherGpu = new Button();
         private readonly ContextMenuStrip _profileMenu = new ContextMenuStrip();
         private readonly Button _scoresTab = new Button(), _gamesTab = new Button(), _medium = new Button(), _maximum = new Button();
-        private readonly CheckBox _limit = new CheckBox();
-        private readonly Settings _settings;
         private readonly Font _title, _huge, _bold, _normal, _small;
         private BenchmarkResult _shown;
         private BenchmarkProgress? _progress;
@@ -41,11 +39,10 @@ namespace QuickBenchmark.UI
 
         /// <summary>With the name of the graphics adapter.</summary>
         public event Action<string> RunOnGpuRequested;
-        public event EventHandler RunRequested, CancelRequested, OptionChanged;
+        public event EventHandler RunRequested, CancelRequested;
 
-        public MainForm(History history, Settings settings)
+        public MainForm(History history)
         {
-            _settings = settings;
             _history = history;
             _shown = history.Runs.FirstOrDefault();
             // Never taller than the screen, whatever the Windows scaling.
@@ -84,18 +81,6 @@ namespace QuickBenchmark.UI
             _profile.AutoSize = true;
             _profile.AutoSizeMode = AutoSizeMode.GrowAndShrink;
             _profile.Click += (s, e) => ShowProfileMenu();
-            _limit.Bounds = new Rectangle(S(W - Pad - 300), S(54), S(300), S(24));
-            _limit.CheckAlign = ContentAlignment.MiddleRight;
-            _limit.TextAlign = ContentAlignment.MiddleRight;
-            _limit.Font = _small;
-            _limit.ForeColor = Dim;
-            _limit.CheckedChanged += (s, e) =>
-            {
-                if (_limit.Checked == _settings.LimitThrottling) return;
-                _settings.LimitThrottling = _limit.Checked;
-                OptionChanged?.Invoke(this, EventArgs.Empty);
-            };
-            Controls.Add(_limit);
             _run.Click += (s, e) => (_progress.HasValue ? CancelRequested : RunRequested)?.Invoke(this, EventArgs.Empty);
             _copy.Click += (s, e) => CopyResults();
             ApplyTexts();
@@ -129,9 +114,6 @@ namespace QuickBenchmark.UI
             var t = L.T;
             _run.Text = _progress.HasValue ? t.Cancel : _shown == null ? t.Run : t.RunAgain;
             _copy.Text = t.Copy;
-            _limit.Text = t.LimitThrottling;
-            _limit.Checked = _settings.LimitThrottling;
-            _limit.Visible = !_progress.HasValue;
             _copy.Visible = _shown != null && !_progress.HasValue;
             // Not read back from Visible, which is false as long as the window itself is hidden.
             bool otherGpu = _otherGpus.Count > 0 && !_progress.HasValue, profile = _shown != null && _shown.IsLaptop && !_progress.HasValue;
@@ -172,18 +154,6 @@ namespace QuickBenchmark.UI
             _profileMenu.Items.Clear();
             foreach (PerformanceProfile p in Enum.GetValues(typeof(PerformanceProfile)))
                 _profileMenu.Items.Add(new ToolStripMenuItem(t.Profiles[p], null, (s, e) => SetProfile(run, p, ProfileSource.User)) { Checked = run.Profile == p });
-            // The other manufacturers either answer without administrator rights or cannot be read.
-            if (ProfileReader.IsLenovo && run == _history.Runs.FirstOrDefault())
-            {
-                _profileMenu.Items.Add(new ToolStripSeparator());
-                _profileMenu.Items.Add(t.ProfileDetect, null, async (s, e) =>
-                {
-                    var found = await System.Threading.Tasks.Task.Run((Func<PerformanceProfile?>)ProfileReader.ReadElevated);
-                    if (IsDisposed) return;
-                    if (found.HasValue) SetProfile(run, found, ProfileSource.Manufacturer);
-                    else MessageBox.Show(this, t.ProfileNotDetected, "Quick Benchmark", MessageBoxButtons.OK, MessageBoxIcon.Information);
-                });
-            }
             _profileMenu.Show(_profile, new Point(0, _profile.Height));
         }
 
@@ -280,7 +250,7 @@ namespace QuickBenchmark.UI
 
         private void PaintProgress(Graphics g, Strings t, BenchmarkProgress p)
         {
-            Write(g, p.Cooling ? t.Cooling : t.Format(t.RunningFormat, t.Categories[p.Category]), _bold, Fore, Pad, 84, 460, 22);
+            Write(g, t.Format(t.RunningFormat, t.Categories[p.Category]), _bold, Fore, Pad, 84, 460, 22);
             Bar(g, Pad, 116, 460, 12, p.Fraction);
             if (p.CpuTemperature.HasValue || p.GpuTemperature.HasValue)
                 Write(g, ResultText.Temperatures(p.CpuTemperature, p.GpuTemperature, t), _small, Dim, Pad, 136, 460, 18);

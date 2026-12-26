@@ -31,7 +31,7 @@ namespace QuickBenchmark.Setup
             BenchmarkResult result = null;
             Check("benchmark", () =>
             {
-                result = BenchmarkRunner.RunAsync(dir, false, null, null, CancellationToken.None).GetAwaiter().GetResult();
+                result = BenchmarkRunner.RunAsync(dir, null, true, null, CancellationToken.None).GetAwaiter().GetResult();
                 foreach (var c in result.Categories) if (c.Error != null) throw new Exception(c.Category + ": " + c.Error);
                 if (!result.Overall.HasValue) throw new Exception("no overall score");
             });
@@ -40,27 +40,30 @@ namespace QuickBenchmark.Setup
             Check("sensors", () =>
             {
                 var adapters = GpuBenchmark.FindAdapters();
-                using (var sensors = new Sensors(adapters, adapters.FirstOrDefault()))
+                using (var sensors = new Sensors(adapters, adapters.FirstOrDefault(), null))
                 {
                     var r = sensors.Read();
                     Report.AppendLine("     " + adapters.Count + " adapter(s), " + ResultText.Temperatures(r.Cpu, r.Gpu, Strings.En));
                 }
+            });
+            Check("elevated sensors", () =>
+            {
+                // CI runs as an administrator, without a question. There is no Lenovo firmware there: only the link is tested.
+                using (var elevated = new ElevatedSensors())
+                {
+                    var clock = System.Diagnostics.Stopwatch.StartNew();
+                    var profile = elevated.Profile;
+                    if (clock.Elapsed.TotalSeconds > 7) throw new Exception("no values received");
+                    Report.AppendLine("     profile: " + profile + ", CPU: " + elevated.Cpu);
+                }
+                System.Threading.Thread.Sleep(2000);
+                if (System.Diagnostics.Process.GetProcessesByName("QuickBenchmark").Length > 1) throw new Exception("the second process is still running");
             });
             Check("performance profile", () =>
             {
                 var profile = ProfileReader.Read(out var source);
                 Report.AppendLine("     " + HardwareInfo.Model + ", laptop: " + ProfileReader.IsLaptop + ", " + profile + " (" + source + ")");
                 if (!profile.HasValue) throw new Exception("not even the Windows power mode");
-            });
-            Check("cooling pause", () =>
-            {
-                using (var monitor = new ThermalMonitor(new Sensors(new GpuAdapter[0], null), true))
-                {
-                    var clock = System.Diagnostics.Stopwatch.StartNew();
-                    int calls = 0;
-                    monitor.CoolDown(_ => calls++, CancellationToken.None);
-                    if (calls != 2 || clock.Elapsed.TotalSeconds < 1.9 || clock.Elapsed.TotalSeconds > 25) throw new Exception(clock.Elapsed + ", " + calls);
-                }
             });
             Check("graphics pictures", () => CaptureGraphics(dir));
             Check("icons", () =>
@@ -85,7 +88,7 @@ namespace QuickBenchmark.Setup
                 {
                     result.SoftwareGpu = false; // CI has no graphics card: show the layout with made-up graphics results
                     result.Gpu = "Example graphics card";
-                    result.CpuThermal = new ThermalResult { MaxTemperature = 95, Slowdown = 0.12 };
+                    result.CpuThermal = new ThermalResult { MaxTemperature = 95, ThermalLimit = true, Episodes = 3, LimitedSeconds = 8.4 };
                     result.GpuThermal = new ThermalResult { MaxTemperature = 74, Slowdown = 0.09 };
                     CaptureWindow(history, "fr", null, Path.Combine(dir, "window-throttling.png"));
                     foreach (var m in Scoring.MetricsOf[Category.Graphics]) result[Category.Graphics].Metrics[m] = Scoring.Reference[m];
@@ -140,7 +143,7 @@ namespace QuickBenchmark.Setup
         private static void CaptureWindow(History history, string language, BenchmarkProgress? progress, string file, bool games = false, bool otherGpu = false)
         {
             L.Apply(language);
-            using (var form = new MainForm(history, Settings.Load(Path.Combine(Path.GetDirectoryName(file), "config.json"))))
+            using (var form = new MainForm(history))
             {
                 form.SetProgress(progress);
                 if (otherGpu) form.SetOtherGpus(new[] { new GpuAdapter { Name = "Example integrated graphics", Integrated = true } });

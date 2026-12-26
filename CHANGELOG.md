@@ -14,6 +14,11 @@ All notable changes to this project are documented here. The format follows
 - PCs with several graphics chips: the graphics card is tested by default, and a button and a menu item
   test the integrated graphics. Integrated graphics are now recognised by their shared memory instead
   of its size.
+- Thermal throttling: how many times it was reached and for how long, with a warning that it lowers the
+  scores.
+- Processor temperature on Lenovo and ASUS laptops. On Lenovo, Windows asks for administrator rights at
+  each run; the menu can turn this off.
+- Removed the option "Limit thermal throttling during the test".
 
 ## [1.2.0] - 2026-12-27
 

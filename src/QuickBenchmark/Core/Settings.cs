@@ -11,7 +11,7 @@ namespace QuickBenchmark.Core
     {
         private const string KeyLanguage = "Language";
         private const string KeyLastUpdateCheck = "LastUpdateCheck";
-        private const string KeyLimitThrottling = "LimitThrottling";
+        private const string KeyNoAdministrator = "NoAdministrator";
 
         private readonly string _path;
         private readonly Dictionary<string, object> _values;
@@ -50,11 +50,11 @@ namespace QuickBenchmark.Core
             set { _values[KeyLastUpdateCheck] = value?.ToString("o", CultureInfo.InvariantCulture); Save(); }
         }
 
-        /// <summary>Pause before each demanding test to let the PC cool down.</summary>
-        public bool LimitThrottling
+        /// <summary>Lenovo laptops: ask for administrator rights during a run to read the processor temperature and the profile.</summary>
+        public bool UseAdministrator
         {
-            get => _values.GetBool(KeyLimitThrottling);
-            set { _values[KeyLimitThrottling] = value; Save(); }
+            get => !_values.GetBool(KeyNoAdministrator);
+            set { _values[KeyNoAdministrator] = !value; Save(); }
         }
 
         private void Save()

@@ -13,8 +13,8 @@ namespace QuickBenchmark
     /// <summary>Command-line options. Without options, the exe installs itself unless it is the installed copy.</summary>
     internal sealed class Options
     {
-        public bool Install, Uninstall, Quiet, Update, Installed, Updated, ReadProfile;
-        public string SelfTestDir;
+        public bool Install, Uninstall, Quiet, Update, Installed, Updated;
+        public string SelfTestDir, SensorPipe;
 
         public static Options Parse(string[] args)
         {
@@ -29,7 +29,7 @@ namespace QuickBenchmark
                     case "update": o.Update = true; break;
                     case "installed": o.Installed = true; break;
                     case "updated": o.Updated = true; break;
-                    case "read-profile": o.ReadProfile = true; break;
+                    case "sensors": o.SensorPipe = i + 1 < args.Length ? args[++i] : ""; break;
                     case "self-test": o.SelfTestDir = i + 1 < args.Length ? args[++i] : "."; break;
                 }
             }
@@ -56,11 +56,7 @@ namespace QuickBenchmark
 
             try
             {
-                if (options.ReadProfile)
-                {
-                    var profile = ProfileReader.ReadManufacturer();
-                    return profile.HasValue ? ProfileReader.ExitCodeBase + (int)profile.Value : 1;
-                }
+                if (options.SensorPipe != null) return ElevatedSensors.Serve(options.SensorPipe);
                 if (options.SelfTestDir != null) return SelfTest.Run(options.SelfTestDir);
 
                 var settings = Settings.Load(AppInfo.SettingsFile);
@@ -89,7 +85,7 @@ namespace QuickBenchmark
             catch (Exception ex)
             {
                 Log.Error("Fatal error", ex);
-                if (!options.Quiet && options.SelfTestDir == null)
+                if (!options.Quiet && options.SelfTestDir == null && options.SensorPipe == null)
                     MessageBox.Show(L.T.Format(L.T.StartFailedFormat, ex.Message), AppInfo.Name,
                         MessageBoxButtons.OK, MessageBoxIcon.Error);
                 return 1;

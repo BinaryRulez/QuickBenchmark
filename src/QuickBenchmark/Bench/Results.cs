@@ -48,8 +48,8 @@ namespace QuickBenchmark.Bench
         public double? DurationSeconds;
         /// <summary>Temperatures and slowdowns; null for runs made before version 1.2.</summary>
         public ThermalResult CpuThermal, GpuThermal;
-        /// <summary>Run with pauses to let the PC cool down.</summary>
-        public bool LimitedThrottling;
+        /// <summary>The user said no when Windows asked for administrator rights. Not stored.</summary>
+        public bool AdministratorRefused;
         public string Model;
         /// <summary>False too for runs made before version 1.3.</summary>
         public bool IsLaptop;
@@ -88,7 +88,6 @@ namespace QuickBenchmark.Bench
                 ["DurationSeconds"] = DurationSeconds,
                 ["CpuThermal"] = CpuThermal?.ToJson(),
                 ["GpuThermal"] = GpuThermal?.ToJson(),
-                ["LimitedThrottling"] = LimitedThrottling,
                 ["Model"] = Model,
                 ["IsLaptop"] = IsLaptop,
                 ["Profile"] = Profile?.ToString(),
@@ -116,7 +115,6 @@ namespace QuickBenchmark.Bench
                 DurationSeconds = o.GetDouble("DurationSeconds"),
                 CpuThermal = ThermalResult.FromJson(o.GetObject("CpuThermal")),
                 GpuThermal = ThermalResult.FromJson(o.GetObject("GpuThermal")),
-                LimitedThrottling = o.GetBool("LimitedThrottling"),
                 Model = o.GetString("Model"),
                 IsLaptop = o.GetBool("IsLaptop"),
             };

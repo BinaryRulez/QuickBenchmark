@@ -106,21 +106,16 @@ namespace QuickBenchmark.Bench
             }
         }
 
-        /// <param name="coolDown">Called before each test.</param>
         /// <param name="thermal">Receives the speed lost between the start and the end.</param>
-        public void Run(CategoryResult result, double seconds, Action<double> progress, Action coolDown, ThermalResult thermal, CancellationToken cancel)
+        public void Run(CategoryResult result, double seconds, Action<double> progress, ThermalResult thermal, CancellationToken cancel)
         {
             progress(0);
-            coolDown();
             result.Metrics[Metric.GpuCompute] = Measure(Dispatch, seconds, cancel) * OperationsPerDispatch / 1e9;
             progress(0.3);
-            coolDown();
             result.Metrics[Metric.GpuPixels] = Measure(DrawPixels, seconds, cancel);
             progress(0.6);
-            coolDown();
             result.Metrics[Metric.GpuScene] = Measure(DrawScene, seconds, cancel);
             progress(0.9);
-            coolDown();
             // Same work as the first test, now that the card has been busy for a while.
             double again = Measure(Dispatch, seconds / 2, cancel) * OperationsPerDispatch / 1e9;
             thermal.Slowdown = Math.Max(0, 1 - again / result.Metrics[Metric.GpuCompute]);

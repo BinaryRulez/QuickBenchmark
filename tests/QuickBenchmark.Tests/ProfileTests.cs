@@ -29,7 +29,22 @@ namespace QuickBenchmark.Tests
         [InlineData(224, "Full")]
         [InlineData(255, "Custom")]
         [InlineData(0, null)]
-        public void Lenovo(int mode, string expected) => Assert.Equal(expected, ProfileReader.FromLenovo(mode)?.ToString());
+        public void Lenovo(int mode, string expected) => Assert.Equal(expected, LenovoFirmware.FromMode(mode)?.ToString());
+
+        [Theory]
+        [InlineData("Full;83.5", "Full", 83.5)]
+        [InlineData("Eco;", "Eco", null)]
+        [InlineData(";70", null, 70.0)]
+        [InlineData("99;-300", null, null)]
+        [InlineData("", null, null)]
+        public void ReadsTheElevatedProcess(string line, string profile, double? cpu)
+        {
+            ElevatedSensors.Parse(line, out var p, out var c);
+            Assert.Equal(profile, p?.ToString());
+            Assert.Equal(cpu, c);
+            ElevatedSensors.Parse(ElevatedSensors.Compose(p, c), out var again, out _);
+            Assert.Equal(p, again);
+        }
 
         [Theory]
         [InlineData(0x10000u, false, "Standard")]

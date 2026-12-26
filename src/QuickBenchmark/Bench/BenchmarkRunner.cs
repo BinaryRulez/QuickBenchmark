@@ -14,27 +14,27 @@ namespace QuickBenchmark.Bench
         public Category Category;
         /// <summary>0 to 1, over the whole benchmark.</summary>
         public double Fraction;
-        /// <summary>Paused to let the PC cool down.</summary>
-        public bool Cooling;
         public double? CpuTemperature, GpuTemperature;
     }
 
     /// <summary>Runs every test in turn on a background thread. A failing test does not stop the others.</summary>
     internal static class BenchmarkRunner
     {
-        /// <param name="limitThrottling">Pause before each demanding test to let the PC cool down.</param>
+        /// <param name="useAdministrator">On a Lenovo laptop, ask for administrator rights to read more sensors.</param>
         /// <param name="secondsPerTest">Duration of each individual measurement (there are 16).</param>
         /// <param name="gpuName">Graphics adapter to test; null or unknown = the default one, a graphics card if there is one.</param>
-        public static Task<BenchmarkResult> RunAsync(string diskTestDir, bool limitThrottling, string gpuName, IProgress<BenchmarkProgress> progress, CancellationToken cancel,
+        public static Task<BenchmarkResult> RunAsync(string diskTestDir, string gpuName, bool useAdministrator, IProgress<BenchmarkProgress> progress, CancellationToken cancel,
             double secondsPerTest = 1.5)
         {
-            return Task.Factory.StartNew(() => Run(diskTestDir, limitThrottling, gpuName, progress, cancel, secondsPerTest), cancel,
+            return Task.Factory.StartNew(() => Run(diskTestDir, gpuName, useAdministrator, progress, cancel, secondsPerTest), cancel,
                 TaskCreationOptions.LongRunning, TaskScheduler.Default);
         }
 
-        private static BenchmarkResult Run(string diskTestDir, bool limitThrottling, string gpuName, IProgress<BenchmarkProgress> progress,
+        private static BenchmarkResult Run(string diskTestDir, string gpuName, bool useAdministrator, IProgress<BenchmarkProgress> progress,
             CancellationToken cancel, double seconds)
         {
+            bool refused = false;
+            var elevated = useAdministrator && ProfileReader.IsLenovo && ProfileReader.IsLaptop ? StartElevated(out refused) : null;
             var clock = Stopwatch.StartNew();
             var result = new BenchmarkResult
             {
@@ -45,18 +45,18 @@ namespace QuickBenchmark.Bench
                 RamGb = HardwareInfo.RamGb,
                 Windows = HardwareInfo.Windows,
                 OnBattery = HardwareInfo.OnBattery,
-                LimitedThrottling = limitThrottling,
                 Model = HardwareInfo.Model,
                 IsLaptop = ProfileReader.IsLaptop,
+                AdministratorRefused = refused,
             };
-            if (result.IsLaptop) result.Profile = ProfileReader.Read(out result.ProfileSource);
+            if (result.IsLaptop) result.Profile = elevated?.Profile ?? ProfileReader.Read(out result.ProfileSource);
             var categories = (Category[])Enum.GetValues(typeof(Category));
             SetThreadExecutionState(0x80000001 /* CONTINUOUS | SYSTEM_REQUIRED */); // no sleep during the run
             var adapters = FindAdapters();
             var tested = adapters.FirstOrDefault(a => a.Name == gpuName) ?? adapters.FirstOrDefault();
             result.IntegratedGpu = tested != null && tested.Integrated;
             result.OtherGpus = string.Join(", ", adapters.Where(a => a != tested).Select(a => a.Name));
-            var monitor = new ThermalMonitor(new Sensors(adapters, tested), limitThrottling);
+            var monitor = new ThermalMonitor(new Sensors(adapters, tested, elevated));
             try
             {
                 result.CpuThermal = monitor.Cpu;
@@ -65,33 +65,25 @@ namespace QuickBenchmark.Bench
                 {
                     int index = i;
                     var category = new CategoryResult { Category = categories[i] };
-                    double fraction = 0;
-                    void Send(bool cooling)
+                    void Report(double fraction)
                     {
                         var reading = monitor.Last;
                         progress?.Report(new BenchmarkProgress
                         {
                             Category = category.Category,
                             Fraction = (index + fraction) / categories.Length,
-                            Cooling = cooling,
                             CpuTemperature = reading.Cpu,
                             GpuTemperature = reading.Gpu,
                         });
                     }
-                    void Report(double f)
-                    {
-                        fraction = f;
-                        Send(false);
-                    }
-                    void CoolDown() => monitor.CoolDown(Send, cancel);
                     Report(0);
                     try
                     {
                         switch (category.Category)
                         {
-                            case Category.CpuSingle: CpuBenchmark.Run(category, false, seconds, Report, CoolDown, monitor.Cpu, cancel); break;
-                            case Category.CpuMulti: CpuBenchmark.Run(category, true, seconds, Report, CoolDown, monitor.Cpu, cancel); break;
-                            case Category.Graphics: RunGraphics(tested, result, category, 2 * seconds, Report, CoolDown, monitor.Gpu, cancel); break;
+                            case Category.CpuSingle: CpuBenchmark.Run(category, false, seconds, Report, monitor.Cpu, cancel); break;
+                            case Category.CpuMulti: CpuBenchmark.Run(category, true, seconds, Report, monitor.Cpu, cancel); break;
+                            case Category.Graphics: RunGraphics(tested, result, category, 2 * seconds, Report, monitor.Gpu, cancel); break;
                             case Category.Memory: MemoryBenchmark.Run(category, seconds, Report, cancel); break;
                             case Category.Disk: DiskBenchmark.Run(category, diskTestDir, seconds, Report, cancel); break;
                         }
@@ -108,10 +100,24 @@ namespace QuickBenchmark.Bench
             finally
             {
                 monitor.Dispose();
+                elevated?.Dispose();
                 SetThreadExecutionState(0x80000000);
             }
             result.DurationSeconds = clock.Elapsed.TotalSeconds;
             return result;
+        }
+
+        private static ElevatedSensors StartElevated(out bool refused)
+        {
+            refused = false;
+            try { return new ElevatedSensors(); }
+            catch (System.ComponentModel.Win32Exception ex)
+            {
+                refused = true;
+                Log.Info("Elevated sensors: " + ex.Message);
+            }
+            catch (Exception ex) { Log.Error("Elevated sensors", ex); }
+            return null;
         }
 
         public static IReadOnlyList<GpuAdapter> FindAdapters()
@@ -125,13 +131,13 @@ namespace QuickBenchmark.Bench
         }
 
         private static void RunGraphics(GpuAdapter tested, BenchmarkResult result, CategoryResult category, double seconds, Action<double> report,
-            Action coolDown, ThermalResult thermal, CancellationToken cancel)
+            ThermalResult thermal, CancellationToken cancel)
         {
             using (var gpu = new GpuBenchmark(tested))
             {
                 result.Gpu = gpu.AdapterName;
                 result.SoftwareGpu = gpu.IsSoftware;
-                gpu.Run(category, seconds, report, coolDown, thermal, cancel);
+                gpu.Run(category, seconds, report, thermal, cancel);
             }
         }
 

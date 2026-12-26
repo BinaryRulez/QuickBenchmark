@@ -26,8 +26,7 @@ namespace QuickBenchmark.UI
         {
             if (!r.DurationSeconds.HasValue) return null;
             int s = (int)Math.Round(r.DurationSeconds.Value);
-            string text = t.Format(t.DurationFormat, s < 60 ? s + " s" : s / 60 + " min " + (s % 60).ToString("00") + " s");
-            return r.LimitedThrottling ? text + ", " + t.LimitedThrottling : text;
+            return t.Format(t.DurationFormat, s < 60 ? s + " s" : s / 60 + " min " + (s % 60).ToString("00") + " s");
         }
 
         /// <summary>"Profile: Standard (from Windows, please check)".</summary>
@@ -76,15 +75,20 @@ namespace QuickBenchmark.UI
             var parts = new List<string>();
             var cpu = r.CpuThermal.Verdict(ThermalMonitor.HotCpu);
             var gpu = r.GpuThermal.Verdict(ThermalMonitor.HotGpu);
-            if (cpu == Bench.Throttling.Thermal) parts.Add(t.CpuThrottling);
-            if (gpu == Bench.Throttling.Thermal) parts.Add(t.GpuThrottling);
+            if (cpu == Bench.Throttling.Thermal) parts.Add(t.CpuThrottling + Details(r.CpuThermal, t));
+            if (gpu == Bench.Throttling.Thermal) parts.Add(t.GpuThrottling + Details(r.GpuThermal, t));
             if (cpu == Bench.Throttling.Slowdown) parts.Add(t.Format(t.CpuSlowdownFormat, r.CpuThermal.Slowdown * 100));
             if (gpu == Bench.Throttling.Slowdown) parts.Add(t.Format(t.GpuSlowdownFormat, r.GpuThermal.Slowdown * 100));
             warning = parts.Count > 0;
             // Never claim that all is well when a test did not run to its end.
             if (!warning) return r.CpuThermal.Slowdown.HasValue && r.GpuThermal.Slowdown.HasValue ? t.NoThrottling : null;
-            return string.Join("  ·  ", parts);
+            return string.Join("  ·  ", parts) + ". " + t.ThrottlingEffect;
         }
+
+        /// <summary>" (3 times, 8 s in all)".</summary>
+        private static string Details(ThermalResult r, Strings t) =>
+            r.Episodes > 0 ? " (" + t.Format(r.Episodes == 1 ? t.ThrottlingOnceFormat : t.ThrottlingTimesFormat, r.Episodes, Math.Max(1, r.LimitedSeconds)) + ")"
+            : r.Slowdown >= ThermalResult.SlowdownThreshold ? " (" + t.Format(t.ThrottlingSlowdownFormat, 100 * r.Slowdown) + ")" : "";
 
         public static string Export(BenchmarkResult r, IReadOnlyList<BenchmarkResult> history, Strings t)
         {

@@ -16,7 +16,7 @@ graphics card, memory and disk.
 Quick Benchmark lives in the notification area as a **lightning bolt**.
 
 - **Left click** opens the window: overall score, one score per category, raw measurements, history.
-- **Right click** opens the menu: run a quick benchmark, game estimates, limit throttling, language (English or French), check for
+- **Right click** opens the menu: run a quick benchmark, game estimates, language (English or French), check for
   updates, quit.
 
 Close games and heavy apps before a run, and plug a laptop in. The bolt turns orange during the run.
@@ -58,13 +58,20 @@ repeats the first all-cores test and the first graphics test at the end, and com
   83 °C for the graphics card).
 - **A slowdown** without that proof is reported as such: it can also come from a power limit.
 
-**Limit thermal throttling during the test** (menu or window) waits before each demanding test until the
-PC is almost as cool as at the start, 20 seconds at most each time. The run then takes up to 3 minutes
-longer and shows what the PC can do when cool. Leave it off to measure real conditions.
+The results say how many times each component was throttled and for how long, because throttling lowers
+the scores. For the processor, the count comes from Windows or from readings of 98 °C and more; for the
+graphics card, from the NVIDIA driver. When neither is available, only the slowdown is known.
 
-Temperatures are read without administrator rights and without a driver. Graphics cards nearly always
-report theirs. The processor's comes from the motherboard's ACPI sensor, or from the graphics part built
-into the processor; it is approximate, and many PCs do not report it at all.
+Temperatures are read without a driver:
+
+- **Graphics card**: from the graphics driver, on nearly all PCs.
+- **Processor, ASUS laptops**: from the manufacturer's sensor.
+- **Processor, Lenovo Legion and LOQ**: from the manufacturer's sensor, which only answers to an
+  administrator. Windows asks for permission at each run. A second copy of the app then reads the
+  temperature and the performance profile for the time of the run; the app itself never gets those rights.
+  If you refuse, the run goes on without them, and the menu can turn the question back on.
+- **Processor, other PCs**: from the motherboard's ACPI sensor or the integrated graphics. It is
+  approximate, and many PCs do not report it at all.
 
 ## Several graphics chips
 
@@ -81,7 +88,7 @@ the one in use: eco, standard, full power or custom.
 | Laptop | How the profile is found |
 |---|---|
 | ASUS (ROG, TUF, Vivobook, Zenbook) | Read from the firmware |
-| Lenovo (Legion, LOQ) | Read from the firmware, which often answers only to an administrator: click the profile, then *Detect the current profile* |
+| Lenovo (Legion, LOQ) | Read from the firmware, with administrator rights (see below) |
 | Others | Guessed from the Windows power mode, which can differ from the manufacturer's: check it, and click the profile to correct it |
 
 Quick Benchmark never changes the profile. For a slower profile, it estimates what a faster one would bring:
