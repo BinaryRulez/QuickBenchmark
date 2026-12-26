@@ -30,12 +30,31 @@ namespace QuickBenchmark.Setup
             BenchmarkResult result = null;
             Check("benchmark", () =>
             {
-                result = BenchmarkRunner.RunAsync(dir, null, CancellationToken.None).GetAwaiter().GetResult();
+                result = BenchmarkRunner.RunAsync(dir, false, null, CancellationToken.None).GetAwaiter().GetResult();
                 foreach (var c in result.Categories) if (c.Error != null) throw new Exception(c.Category + ": " + c.Error);
                 if (!result.Overall.HasValue) throw new Exception("no overall score");
             });
             if (result != null) Report.AppendLine(ResultText.Export(result, Strings.En));
 
+            Check("sensors", () =>
+            {
+                var adapters = GpuBenchmark.FindAdapters();
+                using (var sensors = new Sensors(adapters))
+                {
+                    var r = sensors.Read();
+                    Report.AppendLine("     " + adapters.Count + " adapter(s), " + ResultText.Temperatures(r.Cpu, r.Gpu, Strings.En));
+                }
+            });
+            Check("cooling pause", () =>
+            {
+                using (var monitor = new ThermalMonitor(new Sensors(new GpuAdapter[0]), true))
+                {
+                    var clock = System.Diagnostics.Stopwatch.StartNew();
+                    int calls = 0;
+                    monitor.CoolDown(_ => calls++, CancellationToken.None);
+                    if (calls != 2 || clock.Elapsed.TotalSeconds < 1.9 || clock.Elapsed.TotalSeconds > 25) throw new Exception(clock.Elapsed + ", " + calls);
+                }
+            });
             Check("graphics pictures", () => CaptureGraphics(dir));
             Check("icons", () =>
             {
@@ -53,7 +72,18 @@ namespace QuickBenchmark.Setup
                 if (result != null && reloaded.Runs[0].Overall != result.Overall) throw new Exception("history round trip");
                 CaptureWindow(reloaded, "en", null, Path.Combine(dir, "window-en.png"));
                 CaptureWindow(reloaded, "fr", null, Path.Combine(dir, "window-fr.png"));
-                CaptureWindow(reloaded, "fr", new BenchmarkProgress { Category = Category.Graphics, Fraction = 0.5 }, Path.Combine(dir, "window-running.png"));
+                CaptureWindow(reloaded, "fr", new BenchmarkProgress { Category = Category.Graphics, Fraction = 0.5, CpuTemperature = 78, GpuTemperature = 71 }, Path.Combine(dir, "window-running.png"));
+                CaptureWindow(reloaded, "en", null, Path.Combine(dir, "window-games-unavailable.png"), games: true);
+                if (result != null)
+                {
+                    result.SoftwareGpu = false; // CI has no graphics card: show the layout with made-up graphics results
+                    result.Gpu = "Example graphics card";
+                    result.CpuThermal = new ThermalResult { MaxTemperature = 95, Slowdown = 0.12 };
+                    result.GpuThermal = new ThermalResult { MaxTemperature = 74, Slowdown = 0.09 };
+                    CaptureWindow(history, "fr", null, Path.Combine(dir, "window-throttling.png"));
+                    foreach (var m in Scoring.MetricsOf[Category.Graphics]) result[Category.Graphics].Metrics[m] = Scoring.Reference[m];
+                    CaptureWindow(history, "fr", null, Path.Combine(dir, "window-games.png"), games: true);
+                }
             });
 
             Report.AppendLine(_failures == 0 ? "PASSED" : "FAILED (" + _failures + ")");
@@ -89,13 +119,14 @@ namespace QuickBenchmark.Setup
             }
         }
 
-        private static void CaptureWindow(History history, string language, BenchmarkProgress? progress, string file)
+        private static void CaptureWindow(History history, string language, BenchmarkProgress? progress, string file, bool games = false)
         {
             L.Apply(language);
-            using (var form = new MainForm(history))
+            using (var form = new MainForm(history, Settings.Load(Path.Combine(Path.GetDirectoryName(file), "config.json"))))
             {
                 form.SetProgress(progress);
-                form.Show();
+                if (games) form.ShowGames();
+                else form.Show();
                 Application.DoEvents();
                 using (var bmp = new Bitmap(form.Width, form.Height))
                 {

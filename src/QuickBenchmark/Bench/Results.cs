@@ -42,6 +42,10 @@ namespace QuickBenchmark.Bench
         public bool OnBattery;
         /// <summary>Duration of the whole run; null for runs made before version 1.1.</summary>
         public double? DurationSeconds;
+        /// <summary>Temperatures and slowdowns; null for runs made before version 1.2.</summary>
+        public ThermalResult CpuThermal, GpuThermal;
+        /// <summary>Run with pauses to let the PC cool down.</summary>
+        public bool LimitedThrottling;
         public readonly List<CategoryResult> Categories = new List<CategoryResult>();
 
         public CategoryResult this[Category c] => Categories.FirstOrDefault(x => x.Category == c);
@@ -70,6 +74,9 @@ namespace QuickBenchmark.Bench
                 ["Windows"] = Windows,
                 ["OnBattery"] = OnBattery,
                 ["DurationSeconds"] = DurationSeconds,
+                ["CpuThermal"] = CpuThermal?.ToJson(),
+                ["GpuThermal"] = GpuThermal?.ToJson(),
+                ["LimitedThrottling"] = LimitedThrottling,
                 ["Overall"] = Overall,
                 ["Categories"] = categories,
             };
@@ -89,6 +96,9 @@ namespace QuickBenchmark.Bench
                 Windows = o.GetString("Windows"),
                 OnBattery = o.GetBool("OnBattery"),
                 DurationSeconds = o.GetDouble("DurationSeconds"),
+                CpuThermal = ThermalResult.FromJson(o.GetObject("CpuThermal")),
+                GpuThermal = ThermalResult.FromJson(o.GetObject("GpuThermal")),
+                LimitedThrottling = o.GetBool("LimitedThrottling"),
             };
             var categories = o.GetObject("Categories");
             foreach (Category c in Enum.GetValues(typeof(Category)))
