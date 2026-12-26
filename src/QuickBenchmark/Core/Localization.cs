@@ -41,6 +41,9 @@ namespace QuickBenchmark.Core
         public string ProfileFormat, ProfileUnknown, ProfileFromWindows, ProfileByUser, ProfileCustomNote, ProfileBatteryNote, ProfileFastestNote;
         /// <summary>{0} = profile, {1} = processor, {2} = graphics card.</summary>
         public string GainFormat;
+        /// <summary>{0} = profile.</summary>
+        public string TestedProfileFormat;
+        public string FpsTested, FpsMeasured, FpsEstimated;
         public string GainsTypical, GainsMeasured, GainRange;
         public Dictionary<PerformanceProfile, string> Profiles;
         public string DurationFormat;     // {0} = "42 s" or "1 min 05 s"
@@ -85,6 +88,10 @@ namespace QuickBenchmark.Core
             ProfileBatteryNote = "On battery: plug in for an estimate",
             ProfileFastestNote = "Already the fastest profile",
             GainFormat = "{0}: CPU {1}, graphics {2}",
+            TestedProfileFormat = "{0} (tested)",
+            FpsTested = "Profile used during the test",
+            FpsMeasured = "From your last test in this profile",
+            FpsEstimated = "Gain estimated from other laptops",
             GainsTypical = "Possible gains, estimated from published tests of other laptops",
             GainsMeasured = "measured on this PC",
             GainRange = "{0} to {1}",
@@ -214,6 +221,10 @@ namespace QuickBenchmark.Core
             ProfileBatteryNote = "Sur batterie : branche le PC pour une estimation",
             ProfileFastestNote = "Déjà le profil le plus rapide",
             GainFormat = "{0} : processeur {1}, graphique {2}",
+            TestedProfileFormat = "{0} (testé)",
+            FpsTested = "Profil utilisé pendant le test",
+            FpsMeasured = "D'après ton dernier test dans ce profil",
+            FpsEstimated = "Écart estimé d'après d'autres laptops",
             GainsTypical = "Gains possibles, estimés d'après des tests publiés sur d'autres laptops",
             GainsMeasured = "mesuré sur ce PC",
             GainRange = "{0} à {1}",

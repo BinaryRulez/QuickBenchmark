@@ -4,6 +4,12 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [1.4.0] - 2026-12-27
+
+- Game estimates follow the performance profile: choose eco, standard or full power in the Games tab.
+  They come from this PC's own run in that profile when there is one.
+- A profile read from the firmware can no longer be changed by hand.
+
 ## [1.3.0] - 2026-12-27
 
 - Laptops: the performance profile used during the run (eco, standard, full power or custom) is stored

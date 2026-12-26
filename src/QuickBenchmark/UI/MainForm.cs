@@ -36,6 +36,9 @@ namespace QuickBenchmark.UI
         private IReadOnlyList<GpuAdapter> _otherGpus = new GpuAdapter[0];
         private bool _showGames;
         private Quality _quality = Quality.Maximum;
+        /// <summary>Profile of the game estimates; null = the one of the run.</summary>
+        private PerformanceProfile? _gamesProfile;
+        private readonly Dictionary<PerformanceProfile, Button> _gamesProfiles = new Dictionary<PerformanceProfile, Button>();
 
         /// <summary>With the name of the graphics adapter.</summary>
         public event Action<string> RunOnGpuRequested;
@@ -76,11 +79,16 @@ namespace QuickBenchmark.UI
             _otherGpu.Font = _small;
             _otherGpu.AutoEllipsis = true;
             _otherGpu.Click += (s, e) => RunOnGpuRequested?.Invoke(_otherGpus[0].Name);
+            foreach (var p in ProfileGain.All)
+            {
+                var button = _gamesProfiles[p] = new Button();
+                SetUpToggle(button, new Rectangle(Pad + _gamesProfiles.Count * 134 - 134, 200, 130, 24), () => _gamesProfile = p);
+            }
             SetUpButton(_profile, new Rectangle(Pad, 200, 100, 22), Track, Fore);
             _profile.Font = _small;
             _profile.AutoSize = true;
             _profile.AutoSizeMode = AutoSizeMode.GrowAndShrink;
-            _profile.Click += (s, e) => ShowProfileMenu();
+            _profile.Click += (s, e) => { if (CanSetProfile) ShowProfileMenu(); };
             _run.Click += (s, e) => (_progress.HasValue ? CancelRequested : RunRequested)?.Invoke(this, EventArgs.Empty);
             _copy.Click += (s, e) => CopyResults();
             ApplyTexts();
@@ -105,6 +113,7 @@ namespace QuickBenchmark.UI
         public void ShowResult(BenchmarkResult result)
         {
             _shown = result;
+            _gamesProfile = null;
             _firstHistoryRow = 0;
             ApplyTexts();
         }
@@ -119,8 +128,18 @@ namespace QuickBenchmark.UI
             bool otherGpu = _otherGpus.Count > 0 && !_progress.HasValue, profile = _shown != null && _shown.IsLaptop && !_progress.HasValue;
             _otherGpu.Visible = otherGpu;
             if (otherGpu) _otherGpu.Text = ResultText.TestButton(_otherGpus[0], t);
-            _profile.Visible = profile;
-            if (profile) _profile.Text = ResultText.Profile(_shown, t) + "  ▾";
+            bool gamesProfiles = profile && _showGames && ProfileGain.All.Any(p => Change(p) != null);
+            foreach (var b in _gamesProfiles)
+            {
+                bool tested = profile && b.Key == _shown.Profile;
+                b.Value.Visible = gamesProfiles && (tested || Change(b.Key) != null);
+                b.Value.Text = tested ? t.Format(t.TestedProfileFormat, t.Profiles[b.Key]) : t.Profiles[b.Key];
+                Highlight(b.Value, b.Key == (_gamesProfile ?? _shown?.Profile));
+            }
+            _profile.Visible = profile && !gamesProfiles;
+            // A profile read from the firmware is a fact: only the others can be corrected.
+            _profile.Cursor = profile && CanSetProfile ? Cursors.Hand : Cursors.Default;
+            if (profile) _profile.Text = ResultText.Profile(_shown, t) + (CanSetProfile ? "  ▾" : "");
             _scoresTab.Text = t.TabScores;
             _gamesTab.Text = t.TabGames;
             _medium.Text = t.Qualities[Quality.Medium];
@@ -131,6 +150,12 @@ namespace QuickBenchmark.UI
             Highlight(_maximum, _quality == Quality.Maximum);
             _medium.Visible = _maximum.Visible = _showGames;
             Invalidate();
+        }
+
+        public void SetGamesProfile(PerformanceProfile profile)
+        {
+            _gamesProfile = profile;
+            ApplyTexts();
         }
 
         public void ShowGames()
@@ -147,6 +172,12 @@ namespace QuickBenchmark.UI
             Activate();
         }
 
+        /// <summary>What another profile changes for the run on screen; null when unknown or for the profile of the run.</summary>
+        private ProfileGain Change(PerformanceProfile? target) =>
+            _shown == null || !target.HasValue ? null : ProfileGain.To(target.Value, _shown, _history.Runs);
+
+        private bool CanSetProfile => !_shown.Profile.HasValue || _shown.ProfileSource != ProfileSource.Manufacturer;
+
         private void ShowProfileMenu()
         {
             var t = L.T;
@@ -161,6 +192,7 @@ namespace QuickBenchmark.UI
         {
             run.Profile = profile;
             run.ProfileSource = source;
+            _gamesProfile = null;
             _history.Save();
             ApplyTexts();
         }
@@ -206,6 +238,7 @@ namespace QuickBenchmark.UI
             if (index >= 0)
             {
                 _shown = _history.Runs[index];
+                _gamesProfile = null;
                 ApplyTexts();
             }
             base.OnMouseClick(e);
@@ -301,12 +334,16 @@ namespace QuickBenchmark.UI
             for (int i = 0; i < titles.Length; i++)
                 Write(g, titles[i], _normal, Dim, W - Pad - (titles.Length - i) * column, RowsTop + 3, column, 20, StringAlignment.Far);
 
+            var change = _progress.HasValue ? null : Change(_gamesProfile);
+            if (!_progress.HasValue && _shown != null && ProfileGain.All.Any(p => Change(p) != null))
+                Write(g, change == null ? t.FpsTested : change.Measured ? t.FpsMeasured : t.FpsEstimated, _small, Dim, Pad + 3 * 134 + 8, 205, W - 2 * Pad - 3 * 134 - 8, 18);
+
             float y = RowsTop + 34;
             foreach (var game in GameEstimator.Games)
             {
                 using (var line = new SolidBrush(Track)) g.FillRectangle(line, R(Pad, y - 1, W - 2 * Pad, 1));
                 Write(g, game.Name, _bold, Fore, Pad, y + 6, 340, 20);
-                var fps = ResultText.Fps(game, _progress.HasValue ? null : _shown, _quality);
+                var fps = ResultText.Fps(game, _progress.HasValue ? null : _shown, _quality, change);
                 for (int i = 0; i < fps.Length; i++)
                     Write(g, fps[i].HasValue ? "≈ " + fps[i] : "–", _bold, !fps[i].HasValue ? Dim : fps[i] >= 60 ? Good : fps[i] >= 30 ? Accent : Bad,
                         W - Pad - (fps.Length - i) * column, y + 6, column, 20, StringAlignment.Far);

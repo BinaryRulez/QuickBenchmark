@@ -104,6 +104,7 @@ namespace QuickBenchmark.Setup
                     result.IntegratedGpu = false;
                     result.Profile = PerformanceProfile.Standard;
                     CaptureWindow(history, "fr", null, Path.Combine(dir, "window-games.png"), games: true);
+                    CaptureWindow(history, "fr", null, Path.Combine(dir, "window-games-full.png"), games: true, profile: PerformanceProfile.Full);
                 }
             });
 
@@ -140,13 +141,14 @@ namespace QuickBenchmark.Setup
             }
         }
 
-        private static void CaptureWindow(History history, string language, BenchmarkProgress? progress, string file, bool games = false, bool otherGpu = false)
+        private static void CaptureWindow(History history, string language, BenchmarkProgress? progress, string file, bool games = false, bool otherGpu = false, PerformanceProfile? profile = null)
         {
             L.Apply(language);
             using (var form = new MainForm(history))
             {
                 form.SetProgress(progress);
                 if (otherGpu) form.SetOtherGpus(new[] { new GpuAdapter { Name = "Example integrated graphics", Integrated = true } });
+                if (profile.HasValue) form.SetGamesProfile(profile.Value);
                 if (games) form.ShowGames();
                 else form.Show();
                 Application.DoEvents();

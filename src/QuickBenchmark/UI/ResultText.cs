@@ -57,8 +57,8 @@ namespace QuickBenchmark.UI
         }
 
         /// <summary>The estimates of one game at 1080p, 1440p and 4K.</summary>
-        public static int?[] Fps(GameProfile game, BenchmarkResult r, Quality q) =>
-            new[] { Resolution.FullHd, Resolution.Qhd, Resolution.UltraHd }.Select(x => GameEstimator.Estimate(game, r, x, q)).ToArray();
+        public static int?[] Fps(GameProfile game, BenchmarkResult r, Quality q, ProfileGain change = null) =>
+            new[] { Resolution.FullHd, Resolution.Qhd, Resolution.UltraHd }.Select(x => GameEstimator.Estimate(game, r, x, q, change)).ToArray();
 
         /// <summary>"CPU 78 °C, graphics not reported".</summary>
         public static string Temperatures(double? cpu, double? gpu, Strings t, string format = "{0}, {1}")
@@ -119,13 +119,17 @@ namespace QuickBenchmark.UI
                 if (ProfileGain.Estimate(r, history).Any(g => !g.Measured)) sb.AppendLine(t.GainsTypical);
                 foreach (string gain in gains) sb.AppendLine(gain);
             }
-            foreach (Quality q in Enum.GetValues(typeof(Quality)))
+            bool several = ProfileGain.All.Any(p => ProfileGain.To(p, r, history) != null);
+            void Games(Quality q, PerformanceProfile? profile, ProfileGain change)
             {
-                if (!GameEstimator.Estimate(GameEstimator.Games[0], r, Resolution.FullHd, q).HasValue) break;
+                if (!GameEstimator.Estimate(GameEstimator.Games[0], r, Resolution.FullHd, q).HasValue) return;
                 sb.AppendLine();
-                sb.AppendLine(t.GamesTitle + " (" + t.Qualities[q] + ", 1080p / 1440p / 4K)");
-                foreach (var game in GameEstimator.Games) sb.AppendLine(game.Name + " : " + string.Join(" / ", Fps(game, r, q)));
+                sb.AppendLine(t.GamesTitle + " (" + (several && profile.HasValue ? t.Profiles[profile.Value] + ", " : "") + t.Qualities[q] + ", 1080p / 1440p / 4K)");
+                foreach (var game in GameEstimator.Games) sb.AppendLine(game.Name + " : " + string.Join(" / ", Fps(game, r, q, change)));
             }
+            Games(Quality.Medium, r.Profile, null);
+            Games(Quality.Maximum, r.Profile, null);
+            foreach (var gain in ProfileGain.Estimate(r, history)) Games(Quality.Maximum, gain.Target, gain);
             sb.AppendLine();
             sb.AppendLine(t.GamesNote);
             return sb.ToString();

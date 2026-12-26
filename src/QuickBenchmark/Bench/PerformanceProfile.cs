@@ -158,8 +158,9 @@ namespace QuickBenchmark.Bench
     {
         public PerformanceProfile Target;
         public double Cpu, Gpu;
-        /// <summary>From an earlier run on this PC instead of published tests of other laptops.</summary>
-        public bool Measured;
+        /// <summary>The latest run of this PC with the target profile; null = estimated from published tests of other laptops.</summary>
+        public BenchmarkResult Run;
+        public bool Measured => Run != null;
         /// <summary>Lowest and highest gains seen in the published tests; zero when measured.</summary>
         public double CpuLow, CpuHigh, GpuLow, GpuHigh;
 
@@ -176,28 +177,39 @@ namespace QuickBenchmark.Bench
                 : new ProfileGain { Target = to, Cpu = 0.13, CpuLow = 0.05, CpuHigh = 0.25, Gpu = 0.57, GpuLow = 0.20, GpuHigh = 0.80 };
         }
 
+        /// <summary>The gains of the faster profiles; empty when nothing can be said (see To) or already the fastest.</summary>
+        public static IReadOnlyList<ProfileGain> Estimate(BenchmarkResult r, IReadOnlyList<BenchmarkResult> history) =>
+            All.Where(p => p > r.Profile).Select(p => To(p, r, history)).Where(g => g != null).ToList();
+
+        /// <summary>From the slowest to the fastest, without the custom profile.</summary>
+        public static readonly IReadOnlyList<PerformanceProfile> All = new[] { PerformanceProfile.Eco, PerformanceProfile.Standard, PerformanceProfile.Full };
+
         /// <summary>
-        /// The gains of the faster profiles. Empty when nothing can be said: custom or unknown profile, desktop PC,
-        /// on battery (every profile is then held back), no graphics card, failed test, or already the fastest.
+        /// What changes with another profile, faster or slower. Null when nothing can be said: custom or unknown
+        /// profile, desktop PC, on battery (every profile is then held back), no graphics card, failed test or same profile.
         /// </summary>
-        public static IReadOnlyList<ProfileGain> Estimate(BenchmarkResult r, IEnumerable<BenchmarkResult> history)
+        public static ProfileGain To(PerformanceProfile target, BenchmarkResult r, IReadOnlyList<BenchmarkResult> history)
         {
-            var gains = new List<ProfileGain>();
-            if (!r.IsLaptop || r.OnBattery || r.SoftwareGpu || !r.Profile.HasValue || !Scores(r, out double cpu, out double gpu)) return gains;
-            for (var target = r.Profile.Value + 1; target <= PerformanceProfile.Full; target++)
+            if (!r.IsLaptop || r.OnBattery || r.SoftwareGpu || !r.Profile.HasValue || r.Profile == target
+                || r.Profile == PerformanceProfile.Custom || !Scores(r, out double cpu, out double gpu)) return null;
+            var other = history.FirstOrDefault(h => h.Profile == target && h.Cpu == r.Cpu && h.Gpu == r.Gpu && !h.OnBattery && Scores(h, out _, out _));
+            if (other != null)
             {
-                var other = history.FirstOrDefault(h => h.Profile == target && h.Cpu == r.Cpu && h.Gpu == r.Gpu && !h.OnBattery && Scores(h, out _, out _));
-                // The published tests are about graphics cards.
-                if (other == null && r.IntegratedGpu) continue;
-                if (other == null) gains.Add(Typical(r.Profile.Value, target));
-                else
-                {
-                    Scores(other, out double otherCpu, out double otherGpu);
-                    gains.Add(new ProfileGain { Target = target, Cpu = otherCpu / cpu - 1, Gpu = otherGpu / gpu - 1, Measured = true });
-                }
+                Scores(other, out double otherCpu, out double otherGpu);
+                return new ProfileGain { Target = target, Cpu = otherCpu / cpu - 1, Gpu = otherGpu / gpu - 1, Run = other };
             }
-            return gains;
+            if (r.IntegratedGpu) return null; // the published tests are about graphics cards
+            if (target > r.Profile) return Typical(r.Profile.Value, target);
+            var back = Typical(target, r.Profile.Value);
+            return new ProfileGain
+            {
+                Target = target,
+                Cpu = Inverse(back.Cpu), CpuLow = Inverse(back.CpuHigh), CpuHigh = Inverse(back.CpuLow),
+                Gpu = Inverse(back.Gpu), GpuLow = Inverse(back.GpuHigh), GpuHigh = Inverse(back.GpuLow),
+            };
         }
+
+        private static double Inverse(double gain) => 1 / (1 + gain) - 1;
 
         private static bool Scores(BenchmarkResult r, out double cpu, out double gpu)
         {
