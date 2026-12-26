@@ -1,3 +1,4 @@
+using System;
 using System.Linq;
 using System.Text;
 using QuickBenchmark.Bench;
@@ -16,12 +17,21 @@ namespace QuickBenchmark.UI
 
         public static string Score(int? score, Strings t) => score.HasValue ? score.Value.ToString("N0", t.Culture) : "–";
 
+        /// <summary>"Test duration: 42 s"; null for old runs without a duration.</summary>
+        public static string Duration(BenchmarkResult r, Strings t)
+        {
+            if (!r.DurationSeconds.HasValue) return null;
+            int s = (int)Math.Round(r.DurationSeconds.Value);
+            return t.Format(t.DurationFormat, s < 60 ? s + " s" : s / 60 + " min " + (s % 60).ToString("00") + " s");
+        }
+
         public static string Export(BenchmarkResult r, Strings t)
         {
             var sb = new StringBuilder();
             sb.AppendLine("Quick Benchmark " + r.AppVersion + " · " + r.Date.LocalDateTime.ToString(t.DateFormat, t.Culture));
             sb.AppendLine(Hardware(r, t));
             sb.AppendLine(r.Windows);
+            if (r.DurationSeconds.HasValue) sb.AppendLine(Duration(r, t));
             if (r.SoftwareGpu) sb.AppendLine(t.SoftwareGpu);
             if (r.OnBattery) sb.AppendLine(t.OnBattery);
             sb.AppendLine();

@@ -1,4 +1,5 @@
 using System;
+using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
@@ -26,6 +27,7 @@ namespace QuickBenchmark.Bench
 
         private static BenchmarkResult Run(string diskTestDir, IProgress<BenchmarkProgress> progress, CancellationToken cancel, double seconds)
         {
+            var clock = Stopwatch.StartNew();
             var result = new BenchmarkResult
             {
                 Date = DateTimeOffset.Now,
@@ -67,6 +69,7 @@ namespace QuickBenchmark.Bench
                 }
             }
             finally { SetThreadExecutionState(0x80000000); }
+            result.DurationSeconds = clock.Elapsed.TotalSeconds;
             return result;
         }
 

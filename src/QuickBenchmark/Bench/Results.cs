@@ -40,6 +40,8 @@ namespace QuickBenchmark.Bench
         public double RamGb;
         public bool SoftwareGpu;
         public bool OnBattery;
+        /// <summary>Duration of the whole run; null for runs made before version 1.1.</summary>
+        public double? DurationSeconds;
         public readonly List<CategoryResult> Categories = new List<CategoryResult>();
 
         public CategoryResult this[Category c] => Categories.FirstOrDefault(x => x.Category == c);
@@ -67,6 +69,7 @@ namespace QuickBenchmark.Bench
                 ["RamGb"] = RamGb,
                 ["Windows"] = Windows,
                 ["OnBattery"] = OnBattery,
+                ["DurationSeconds"] = DurationSeconds,
                 ["Overall"] = Overall,
                 ["Categories"] = categories,
             };
@@ -85,6 +88,7 @@ namespace QuickBenchmark.Bench
                 RamGb = o.GetDouble("RamGb") ?? 0,
                 Windows = o.GetString("Windows"),
                 OnBattery = o.GetBool("OnBattery"),
+                DurationSeconds = o.GetDouble("DurationSeconds"),
             };
             var categories = o.GetObject("Categories");
             foreach (Category c in Enum.GetValues(typeof(Category)))

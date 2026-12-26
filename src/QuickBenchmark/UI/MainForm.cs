@@ -190,7 +190,8 @@ namespace QuickBenchmark.UI
                 Write(g, t.NoResult, _normal, Dim, Pad, 84, 480, 50);
                 return;
             }
-            Write(g, t.Overall, _normal, Dim, Pad, 66, 300, 20);
+            string duration = ResultText.Duration(_shown, t);
+            Write(g, duration == null ? t.Overall : t.Overall + "  ·  " + duration, _normal, Dim, Pad, 66, 500, 20);
             string score = ResultText.Score(_shown.Overall, t);
             Write(g, score, _huge, Accent, Pad - 4, 80, 300, 60);
             float width = g.MeasureString(score, _huge, PointF.Empty, StringFormat.GenericTypographic).Width / _scale;
