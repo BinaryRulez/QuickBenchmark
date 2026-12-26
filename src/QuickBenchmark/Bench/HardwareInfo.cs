@@ -7,7 +7,7 @@ using Microsoft.Win32;
 
 namespace QuickBenchmark.Bench
 {
-    /// <summary>Names of the PC's components, from the registry and kernel32 (no WMI: slow, and antivirus-sensitive).</summary>
+    /// <summary>Names of the PC's components, from the registry and kernel32 (no WMI here: slow, and antivirus-sensitive).</summary>
     internal static class HardwareInfo
     {
         public static string Cpu =>
@@ -24,6 +24,20 @@ namespace QuickBenchmark.Bench
                 string name = (Read(key, "ProductName") ?? "Windows");
                 if (number >= 22000) name = name.Replace("Windows 10", "Windows 11");
                 return (name + " " + Read(key, "DisplayVersion")).Trim() + (number > 0 ? " (" + build + ")" : "");
+            }
+        }
+
+        private const string BiosKey = @"HARDWARE\DESCRIPTION\System\BIOS";
+
+        public static string Manufacturer => Clean(Read(BiosKey, "SystemManufacturer")) ?? "";
+
+        /// <summary>Such as "LENOVO Legion Pro 5 16ARX8". Lenovo keeps the readable name in the version field.</summary>
+        public static string Model
+        {
+            get
+            {
+                bool lenovo = Manufacturer.IndexOf("LENOVO", StringComparison.OrdinalIgnoreCase) >= 0;
+                return Clean(Manufacturer + " " + Read(BiosKey, lenovo ? "SystemVersion" : "SystemProductName"));
             }
         }
 

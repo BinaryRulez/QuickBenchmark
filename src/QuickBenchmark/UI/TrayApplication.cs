@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
 using System.Linq;
@@ -30,16 +31,17 @@ namespace QuickBenchmark.UI
         private readonly RegisteredWaitHandle _quitWait, _showWait;
         private CancellationTokenSource _run;
         private ReleaseInfo _update;
+        private IReadOnlyList<GpuAdapter> _otherGpus = new GpuAdapter[0];
         private bool _updateAnnounced, _updating, _exiting;
 
         public TrayApplication(Settings settings, string startupNotice)
         {
             _settings = settings;
             _boldFont = new Font(_menu.Font, FontStyle.Bold);
-            _window = new MainForm(_history, settings); // also installs the WinForms synchronization context
+            _window = new MainForm(_history); // also installs the WinForms synchronization context
             _ui = SynchronizationContext.Current;
-            _window.RunRequested += (s, e) => StartBenchmark();
-            _window.OptionChanged += (s, e) => BuildMenu();
+            _window.RunRequested += (s, e) => StartBenchmark(null);
+            _window.RunOnGpuRequested += StartBenchmark;
             _window.CancelRequested += (s, e) => _run?.Cancel();
 
             Autostart.Enable(AppInfo.InstalledExe);
@@ -59,6 +61,8 @@ namespace QuickBenchmark.UI
 
             if (startupNotice != null) Notify(startupNotice, ToolTipIcon.Info);
 
+            LoadGpus();
+
             // First check shortly after start, then hourly (at most one request per day).
             _updateTimer.Tick += async (s, e) =>
             {
@@ -68,9 +72,19 @@ namespace QuickBenchmark.UI
             _updateTimer.Start();
         }
 
+        private async void LoadGpus()
+        {
+            var gpus = await Task.Run((Func<IReadOnlyList<GpuAdapter>>)BenchmarkRunner.FindAdapters);
+            if (_exiting) return;
+            _otherGpus = gpus.Skip(1).ToList();
+            _window.SetOtherGpus(_otherGpus);
+            BuildMenu();
+        }
+
         // ---- Benchmark ---------------------------------------------------------
 
-        private async void StartBenchmark()
+        /// <param name="gpuName">Null for the default graphics adapter.</param>
+        private async void StartBenchmark(string gpuName)
         {
             if (_run != null || _exiting) return;
             _window.BringUp();
@@ -88,7 +102,7 @@ namespace QuickBenchmark.UI
                 BenchmarkResult result = null;
                 try
                 {
-                    result = await BenchmarkRunner.RunAsync(AppInfo.DataDir, _settings.LimitThrottling, progress, _run.Token);
+                    result = await BenchmarkRunner.RunAsync(AppInfo.DataDir, gpuName, _settings.UseAdministrator, progress, _run.Token);
                 }
                 catch (OperationCanceledException) { }
                 catch (Exception ex)
@@ -100,6 +114,12 @@ namespace QuickBenchmark.UI
                 if (_exiting) return;
 
                 if (result != null) _history.Add(result);
+                if (result != null && result.AdministratorRefused)
+                {
+                    // Do not ask again at every run.
+                    _settings.UseAdministrator = false;
+                    Notify(L.T.AdministratorRefused, ToolTipIcon.Info);
+                }
                 _window.SetProgress(null);
                 if (result != null) _window.ShowResult(result);
                 _tray.Icon = _idleIcon;
@@ -124,18 +144,22 @@ namespace QuickBenchmark.UI
         {
             var t = L.T;
             _menu.Items.Clear();
-            if (_run == null) _menu.Items.Add(new ToolStripMenuItem(t.MenuRun, null, (s, e) => StartBenchmark()) { Font = _boldFont });
+            if (_run == null) _menu.Items.Add(new ToolStripMenuItem(t.MenuRun, null, (s, e) => StartBenchmark(null)) { Font = _boldFont });
             else _menu.Items.Add(t.MenuCancel, null, (s, e) => _run?.Cancel());
+            if (_run == null)
+                foreach (var gpu in _otherGpus) _menu.Items.Add(ResultText.TestButton(gpu, t), null, (s, e) => StartBenchmark(gpu.Name));
             _menu.Items.Add(t.MenuOpen, null, (s, e) => _window.BringUp());
             _menu.Items.Add(t.MenuGames, null, (s, e) => _window.ShowGames());
-            var limit = new ToolStripMenuItem(t.MenuLimitThrottling) { Checked = _settings.LimitThrottling, Enabled = _run == null };
-            limit.Click += (s, e) =>
+            if (ProfileReader.IsLenovo && ProfileReader.IsLaptop)
             {
-                _settings.LimitThrottling = !_settings.LimitThrottling;
-                BuildMenu();
-                _window.ApplyTexts();
-            };
-            _menu.Items.Add(limit);
+                var administrator = new ToolStripMenuItem(t.MenuAdministrator) { Checked = _settings.UseAdministrator, Enabled = _run == null };
+                administrator.Click += (s, e) =>
+                {
+                    _settings.UseAdministrator = !_settings.UseAdministrator;
+                    BuildMenu();
+                };
+                _menu.Items.Add(administrator);
+            }
             _menu.Items.Add(new ToolStripSeparator());
 
             var language = new ToolStripMenuItem(t.MenuLanguage);

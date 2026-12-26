@@ -41,7 +41,7 @@ namespace QuickBenchmark.Tests
             r[Category.Graphics].Error = "no driver";
             Assert.Null(r[Category.Graphics].Score);
             Assert.Null(r.Overall);
-            Assert.Contains("no driver", ResultText.Export(r, Strings.En));
+            Assert.Contains("no driver", ResultText.Export(r, new[] { r }, Strings.En));
         }
 
         [Theory]
@@ -55,7 +55,7 @@ namespace QuickBenchmark.Tests
             r.DurationSeconds = seconds;
             var saved = BenchmarkResult.FromJson(Json.ParseObject(Json.Serialize(r.ToJson())));
             Assert.Equal(expected, ResultText.Duration(saved, Strings.En));
-            Assert.Contains(expected, ResultText.Export(saved, Strings.En));
+            Assert.Contains(expected, ResultText.Export(saved, new[] { saved }, Strings.En));
         }
 
         [Fact]

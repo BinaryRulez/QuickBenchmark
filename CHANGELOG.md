@@ -4,6 +4,22 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [1.3.0] - 2026-12-27
+
+- Laptops: the performance profile used during the run (eco, standard, full power or custom) is stored
+  and shown with the results. Read from the firmware on ASUS and Lenovo laptops, otherwise from the
+  Windows power mode; it can be corrected by hand.
+- Estimate of the speed gained with a faster profile. When this PC already has a run with that profile,
+  the real difference is shown instead.
+- PCs with several graphics chips: the graphics card is tested by default, and a button and a menu item
+  test the integrated graphics. Integrated graphics are now recognised by their shared memory instead
+  of its size.
+- Thermal throttling: how many times it was reached and for how long, with a warning that it lowers the
+  scores.
+- Processor temperature on Lenovo and ASUS laptops. On Lenovo, Windows asks for administrator rights at
+  each run; the menu can turn this off.
+- Removed the option "Limit thermal throttling during the test".
+
 ## [1.2.0] - 2026-12-27
 
 ### Added

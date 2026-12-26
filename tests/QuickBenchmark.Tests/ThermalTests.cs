@@ -27,16 +27,14 @@ namespace QuickBenchmark.Tests
             var r = new BenchmarkResult
             {
                 DurationSeconds = 80,
-                LimitedThrottling = true,
                 CpuThermal = new ThermalResult { MaxTemperature = 96.4, Slowdown = 0.2 },
                 GpuThermal = new ThermalResult { Slowdown = 0.1 },
             };
             var saved = BenchmarkResult.FromJson(Json.ParseObject(Json.Serialize(r.ToJson())));
-            string text = ResultText.Export(saved, Strings.En);
+            string text = ResultText.Export(saved, new[] { saved }, Strings.En);
             Assert.Contains("CPU 96 °C, graphics not reported", text);
-            Assert.Contains("Thermal throttling: CPU", text);
+            Assert.Contains("Thermal throttling: CPU (20 % slower at the end)", text);
             Assert.Contains("Graphics 10 % slower", text);
-            Assert.Contains("1 min 20 s, with cooling pauses", text);
         }
 
         [Fact]
@@ -47,16 +45,26 @@ namespace QuickBenchmark.Tests
         }
 
         [Fact]
-        public void PausesUntilCool()
+        public void CountsEpisodes()
         {
-            var hot = new SensorReading { Cpu = 85, Gpu = 45 };
-            var cool = new SensorReading { Cpu = 50, Gpu = 45 };
-            Assert.False(ThermalMonitor.IsCool(5, hot, 45, 40));
-            Assert.True(ThermalMonitor.IsCool(5, cool, 45, 40));
-            Assert.False(ThermalMonitor.IsCool(1, cool, 45, 40));  // at least 2 seconds
-            Assert.True(ThermalMonitor.IsCool(20, hot, 45, 40));   // never forever
-            Assert.False(ThermalMonitor.IsCool(5, default(SensorReading), null, null));
-            Assert.True(ThermalMonitor.IsCool(8, default(SensorReading), null, null));
+            var r = new ThermalResult();
+            // One stray reading, then two episodes of 3 and 2 readings.
+            foreach (char c in "0100111011000") r.Add(80, c == '1', 0.5);
+            Assert.Equal(2, r.Episodes);
+            Assert.Equal(1.5, r.LimitedSeconds, 3);
+
+            var run = new BenchmarkResult { CpuThermal = r, GpuThermal = new ThermalResult { Slowdown = 0 } };
+            Assert.StartsWith("Thermal throttling: CPU (2 times, 2 s in all). This lowers", ResultText.Throttling(run, Strings.En, out bool warning));
+            Assert.True(warning);
+        }
+
+        [Fact]
+        public void KeepsTheHighestTemperature()
+        {
+            var r = new ThermalResult();
+            foreach (double? c in new double?[] { null, 60, 85, null, 70 }) r.Add(c, false, 0.5);
+            Assert.Equal(85, r.MaxTemperature);
+            Assert.Equal(0, r.Episodes);
         }
     }
 }

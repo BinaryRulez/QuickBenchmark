@@ -39,13 +39,23 @@ namespace QuickBenchmark.Bench
         public int Threads;
         public double RamGb;
         public bool SoftwareGpu;
+        /// <summary>The graphics chip tested is built into the processor.</summary>
+        public bool IntegratedGpu;
+        /// <summary>Graphics chips of the PC that this run did not test, separated by commas.</summary>
+        public string OtherGpus;
         public bool OnBattery;
         /// <summary>Duration of the whole run; null for runs made before version 1.1.</summary>
         public double? DurationSeconds;
         /// <summary>Temperatures and slowdowns; null for runs made before version 1.2.</summary>
         public ThermalResult CpuThermal, GpuThermal;
-        /// <summary>Run with pauses to let the PC cool down.</summary>
-        public bool LimitedThrottling;
+        /// <summary>The user said no when Windows asked for administrator rights. Not stored.</summary>
+        public bool AdministratorRefused;
+        public string Model;
+        /// <summary>False too for runs made before version 1.3.</summary>
+        public bool IsLaptop;
+        /// <summary>Performance profile during the run; null when unknown.</summary>
+        public PerformanceProfile? Profile;
+        public ProfileSource ProfileSource;
         public readonly List<CategoryResult> Categories = new List<CategoryResult>();
 
         public CategoryResult this[Category c] => Categories.FirstOrDefault(x => x.Category == c);
@@ -70,13 +80,18 @@ namespace QuickBenchmark.Bench
                 ["Threads"] = Threads,
                 ["Gpu"] = Gpu,
                 ["SoftwareGpu"] = SoftwareGpu,
+                ["IntegratedGpu"] = IntegratedGpu,
+                ["OtherGpus"] = OtherGpus,
                 ["RamGb"] = RamGb,
                 ["Windows"] = Windows,
                 ["OnBattery"] = OnBattery,
                 ["DurationSeconds"] = DurationSeconds,
                 ["CpuThermal"] = CpuThermal?.ToJson(),
                 ["GpuThermal"] = GpuThermal?.ToJson(),
-                ["LimitedThrottling"] = LimitedThrottling,
+                ["Model"] = Model,
+                ["IsLaptop"] = IsLaptop,
+                ["Profile"] = Profile?.ToString(),
+                ["ProfileSource"] = ProfileSource.ToString(),
                 ["Overall"] = Overall,
                 ["Categories"] = categories,
             };
@@ -92,14 +107,19 @@ namespace QuickBenchmark.Bench
                 Threads = (int)(o.GetDouble("Threads") ?? 0),
                 Gpu = o.GetString("Gpu"),
                 SoftwareGpu = o.GetBool("SoftwareGpu"),
+                IntegratedGpu = o.GetBool("IntegratedGpu"),
+                OtherGpus = o.GetString("OtherGpus"),
                 RamGb = o.GetDouble("RamGb") ?? 0,
                 Windows = o.GetString("Windows"),
                 OnBattery = o.GetBool("OnBattery"),
                 DurationSeconds = o.GetDouble("DurationSeconds"),
                 CpuThermal = ThermalResult.FromJson(o.GetObject("CpuThermal")),
                 GpuThermal = ThermalResult.FromJson(o.GetObject("GpuThermal")),
-                LimitedThrottling = o.GetBool("LimitedThrottling"),
+                Model = o.GetString("Model"),
+                IsLaptop = o.GetBool("IsLaptop"),
             };
+            if (Enum.TryParse(o.GetString("Profile"), out PerformanceProfile profile)) r.Profile = profile;
+            if (Enum.TryParse(o.GetString("ProfileSource"), out ProfileSource source)) r.ProfileSource = source;
             var categories = o.GetObject("Categories");
             foreach (Category c in Enum.GetValues(typeof(Category)))
             {
@@ -142,6 +162,11 @@ namespace QuickBenchmark.Bench
         {
             _runs.Insert(0, result);
             if (_runs.Count > MaxRuns) _runs.RemoveRange(MaxRuns, _runs.Count - MaxRuns);
+            Save();
+        }
+
+        public void Save()
+        {
             try
             {
                 Directory.CreateDirectory(Path.GetDirectoryName(_path));

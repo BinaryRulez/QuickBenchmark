@@ -3,6 +3,7 @@ using System.Drawing;
 using System.Net;
 using System.Threading;
 using System.Windows.Forms;
+using QuickBenchmark.Bench;
 using QuickBenchmark.Core;
 using QuickBenchmark.Setup;
 using QuickBenchmark.UI;
@@ -13,7 +14,7 @@ namespace QuickBenchmark
     internal sealed class Options
     {
         public bool Install, Uninstall, Quiet, Update, Installed, Updated;
-        public string SelfTestDir;
+        public string SelfTestDir, SensorPipe;
 
         public static Options Parse(string[] args)
         {
@@ -28,6 +29,7 @@ namespace QuickBenchmark
                     case "update": o.Update = true; break;
                     case "installed": o.Installed = true; break;
                     case "updated": o.Updated = true; break;
+                    case "sensors": o.SensorPipe = i + 1 < args.Length ? args[++i] : ""; break;
                     case "self-test": o.SelfTestDir = i + 1 < args.Length ? args[++i] : "."; break;
                 }
             }
@@ -54,6 +56,7 @@ namespace QuickBenchmark
 
             try
             {
+                if (options.SensorPipe != null) return ElevatedSensors.Serve(options.SensorPipe);
                 if (options.SelfTestDir != null) return SelfTest.Run(options.SelfTestDir);
 
                 var settings = Settings.Load(AppInfo.SettingsFile);
@@ -82,7 +85,7 @@ namespace QuickBenchmark
             catch (Exception ex)
             {
                 Log.Error("Fatal error", ex);
-                if (!options.Quiet && options.SelfTestDir == null)
+                if (!options.Quiet && options.SelfTestDir == null && options.SensorPipe == null)
                     MessageBox.Show(L.T.Format(L.T.StartFailedFormat, ex.Message), AppInfo.Name,
                         MessageBoxButtons.OK, MessageBoxIcon.Error);
                 return 1;

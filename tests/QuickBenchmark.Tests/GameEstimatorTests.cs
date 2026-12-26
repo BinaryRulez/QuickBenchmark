@@ -76,7 +76,8 @@ namespace QuickBenchmark.Tests
         [Fact]
         public void EstimatesAreInTheCopiedResults()
         {
-            string text = ResultText.Export(Make(1135, 1402, 1187), Strings.En);
+            var r = Make(1135, 1402, 1187);
+            string text = ResultText.Export(r, new[] { r }, Strings.En);
             foreach (var game in GameEstimator.Games) Assert.Contains(game.Name, text);
         }
 

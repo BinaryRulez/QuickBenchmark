@@ -27,6 +27,8 @@ namespace QuickBenchmark.Bench
         public int VendorId;
         public long DedicatedMemory;
         public long Luid;
+        /// <summary>Built into the processor.</summary>
+        public bool Integrated;
     }
 
     /// <summary>
@@ -59,23 +61,21 @@ namespace QuickBenchmark.Bench
         /// <summary>True when Windows renders with the CPU (no usable graphics card or driver).</summary>
         public bool IsSoftware { get; }
 
-        public GpuBenchmark()
+        /// <param name="gpu">One of FindAdapters; null renders with the processor.</param>
+        public GpuBenchmark(GpuAdapter gpu)
         {
             try
             {
-                using (var adapter = PickAdapter())
+                if (gpu != null)
                 {
-                    if (adapter != null)
-                    {
-                        _device = Keep(new Device(adapter, DeviceCreationFlags.None, FeatureLevel.Level_11_0));
-                        AdapterName = HardwareInfo.Clean(adapter.Description1.Description.TrimEnd('\0'));
-                    }
-                    else
-                    {
-                        _device = Keep(new Device(DriverType.Warp, DeviceCreationFlags.None, FeatureLevel.Level_11_0));
-                        AdapterName = "Microsoft WARP";
-                        IsSoftware = true;
-                    }
+                    using (var adapter = Open(gpu)) _device = Keep(new Device(adapter, DeviceCreationFlags.None, FeatureLevel.Level_11_0));
+                    AdapterName = gpu.Name;
+                }
+                else
+                {
+                    _device = Keep(new Device(DriverType.Warp, DeviceCreationFlags.None, FeatureLevel.Level_11_0));
+                    AdapterName = "Microsoft WARP";
+                    IsSoftware = true;
                 }
                 _context = _device.ImmediateContext;
                 _fence = Keep(new Query(_device, new QueryDescription { Type = QueryType.Event }));
@@ -106,21 +106,16 @@ namespace QuickBenchmark.Bench
             }
         }
 
-        /// <param name="coolDown">Called before each test.</param>
         /// <param name="thermal">Receives the speed lost between the start and the end.</param>
-        public void Run(CategoryResult result, double seconds, Action<double> progress, Action coolDown, ThermalResult thermal, CancellationToken cancel)
+        public void Run(CategoryResult result, double seconds, Action<double> progress, ThermalResult thermal, CancellationToken cancel)
         {
             progress(0);
-            coolDown();
             result.Metrics[Metric.GpuCompute] = Measure(Dispatch, seconds, cancel) * OperationsPerDispatch / 1e9;
             progress(0.3);
-            coolDown();
             result.Metrics[Metric.GpuPixels] = Measure(DrawPixels, seconds, cancel);
             progress(0.6);
-            coolDown();
             result.Metrics[Metric.GpuScene] = Measure(DrawScene, seconds, cancel);
             progress(0.9);
-            coolDown();
             // Same work as the first test, now that the card has been busy for a while.
             double again = Measure(Dispatch, seconds / 2, cancel) * OperationsPerDispatch / 1e9;
             thermal.Slowdown = Math.Max(0, 1 - again / result.Metrics[Metric.GpuCompute]);
@@ -206,7 +201,10 @@ namespace QuickBenchmark.Bench
 
         // ---- Set-up ----------------------------------------------------------
 
-        /// <summary>The usable adapters, starting with the one the test runs on.</summary>
+        /// <summary>
+        /// The usable adapters, the default one first: graphics cards before the graphics part built into the
+        /// processor, then the most dedicated memory. Empty when Windows can only render with the processor.
+        /// </summary>
         public static IReadOnlyList<GpuAdapter> FindAdapters()
         {
             var list = new List<GpuAdapter>();
@@ -214,44 +212,56 @@ namespace QuickBenchmark.Bench
                 foreach (var adapter in factory.Adapters1)
                     using (adapter)
                     {
-                        if (!IsUsable(adapter)) continue;
                         var d = adapter.Description1;
+                        // 0x1414 = Microsoft Basic Render Driver
+                        if ((d.Flags & AdapterFlags.Software) != 0 || d.VendorId == 0x1414) continue;
+                        string name = HardwareInfo.Clean(d.Description.TrimEnd('\0'));
+                        // Some laptops with two graphics chips list one of them twice.
+                        if (list.Any(a => a.Name == name) || !TryReadKind(adapter, out bool integrated)) continue;
                         list.Add(new GpuAdapter
                         {
-                            Name = d.Description.TrimEnd('\0'),
+                            Name = name,
                             VendorId = d.VendorId,
                             DedicatedMemory = (long)d.DedicatedVideoMemory,
                             Luid = d.Luid,
+                            Integrated = integrated,
                         });
                     }
-            return list.OrderByDescending(a => a.DedicatedMemory).ToList(); // stable, like PickAdapter
+            return list.OrderBy(a => a.Integrated).ThenByDescending(a => a.DedicatedMemory).ToList();
         }
 
-        private static bool IsUsable(Adapter1 adapter)
+        /// <summary>False when the adapter cannot run the test.</summary>
+        private static bool TryReadKind(Adapter1 adapter, out bool integrated)
         {
-            var d = adapter.Description1;
-            return (d.Flags & AdapterFlags.Software) == 0
-                && d.VendorId != 0x1414 // Microsoft Basic Render Driver
-                && Device.IsSupportedFeatureLevel(adapter, FeatureLevel.Level_11_0);
-        }
-
-        /// <summary>The Direct3D 11 hardware adapter with the most dedicated memory; null when there is none.</summary>
-        private static Adapter1 PickAdapter()
-        {
-            Adapter1 best = null;
-            long bestMemory = -1;
-            using (var factory = new Factory1())
+            integrated = false;
+            try
             {
+                using (var device = new Device(adapter, DeviceCreationFlags.None, FeatureLevel.Level_11_0))
+                {
+                    // Shares its memory with the processor: more reliable than the amount of memory,
+                    // which the BIOS can set to several gigabytes for an integrated chip.
+                    try { integrated = device.CheckD3D113Features2().UnifiedMemoryArchitecture; }
+                    catch (SharpDXException) { integrated = adapter.Description1.DedicatedVideoMemory < 1L << 30; } // before Windows 10
+                }
+                return true;
+            }
+            catch (SharpDXException ex)
+            {
+                Core.Log.Info("Graphics adapter not usable: " + ex.Message);
+                return false;
+            }
+        }
+
+        private static Adapter1 Open(GpuAdapter wanted)
+        {
+            Adapter1 found = null;
+            using (var factory = new Factory1())
                 foreach (var adapter in factory.Adapters1)
                 {
-                    long memory = (long)adapter.Description1.DedicatedVideoMemory;
-                    if (memory <= bestMemory || !IsUsable(adapter)) { adapter.Dispose(); continue; }
-                    best?.Dispose();
-                    best = adapter;
-                    bestMemory = memory;
+                    if (found == null && adapter.Description1.Luid == wanted.Luid) found = adapter;
+                    else adapter.Dispose();
                 }
-            }
-            return best;
+            return found ?? throw new InvalidOperationException(wanted.Name + " is no longer available");
         }
 
         private void SetUpPipeline()
