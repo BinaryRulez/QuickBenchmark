@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Threading;
@@ -12,20 +13,24 @@ namespace QuickBenchmark.Bench
         public Category Category;
         /// <summary>0 to 1, over the whole benchmark.</summary>
         public double Fraction;
+        /// <summary>Paused to let the PC cool down.</summary>
+        public bool Cooling;
+        public double? CpuTemperature, GpuTemperature;
     }
 
     /// <summary>Runs every test in turn on a background thread. A failing test does not stop the others.</summary>
     internal static class BenchmarkRunner
     {
+        /// <param name="limitThrottling">Pause before each demanding test to let the PC cool down.</param>
         /// <param name="secondsPerTest">Duration of each individual measurement (there are 16).</param>
-        public static Task<BenchmarkResult> RunAsync(string diskTestDir, IProgress<BenchmarkProgress> progress, CancellationToken cancel,
+        public static Task<BenchmarkResult> RunAsync(string diskTestDir, bool limitThrottling, IProgress<BenchmarkProgress> progress, CancellationToken cancel,
             double secondsPerTest = 1.5)
         {
-            return Task.Factory.StartNew(() => Run(diskTestDir, progress, cancel, secondsPerTest), cancel,
+            return Task.Factory.StartNew(() => Run(diskTestDir, limitThrottling, progress, cancel, secondsPerTest), cancel,
                 TaskCreationOptions.LongRunning, TaskScheduler.Default);
         }
 
-        private static BenchmarkResult Run(string diskTestDir, IProgress<BenchmarkProgress> progress, CancellationToken cancel, double seconds)
+        private static BenchmarkResult Run(string diskTestDir, bool limitThrottling, IProgress<BenchmarkProgress> progress, CancellationToken cancel, double seconds)
         {
             var clock = Stopwatch.StartNew();
             var result = new BenchmarkResult
@@ -37,24 +42,46 @@ namespace QuickBenchmark.Bench
                 RamGb = HardwareInfo.RamGb,
                 Windows = HardwareInfo.Windows,
                 OnBattery = HardwareInfo.OnBattery,
+                LimitedThrottling = limitThrottling,
             };
             var categories = (Category[])Enum.GetValues(typeof(Category));
             SetThreadExecutionState(0x80000001 /* CONTINUOUS | SYSTEM_REQUIRED */); // no sleep during the run
+            var monitor = new ThermalMonitor(new Sensors(FindAdapters()), limitThrottling);
             try
             {
+                result.CpuThermal = monitor.Cpu;
+                result.GpuThermal = monitor.Gpu;
                 for (int i = 0; i < categories.Length; i++)
                 {
                     int index = i;
                     var category = new CategoryResult { Category = categories[i] };
-                    void Report(double f) => progress?.Report(new BenchmarkProgress { Category = category.Category, Fraction = (index + f) / categories.Length });
+                    double fraction = 0;
+                    void Send(bool cooling)
+                    {
+                        var reading = monitor.Last;
+                        progress?.Report(new BenchmarkProgress
+                        {
+                            Category = category.Category,
+                            Fraction = (index + fraction) / categories.Length,
+                            Cooling = cooling,
+                            CpuTemperature = reading.Cpu,
+                            GpuTemperature = reading.Gpu,
+                        });
+                    }
+                    void Report(double f)
+                    {
+                        fraction = f;
+                        Send(false);
+                    }
+                    void CoolDown() => monitor.CoolDown(Send, cancel);
                     Report(0);
                     try
                     {
                         switch (category.Category)
                         {
-                            case Category.CpuSingle: CpuBenchmark.Run(category, false, seconds, Report, cancel); break;
-                            case Category.CpuMulti: CpuBenchmark.Run(category, true, seconds, Report, cancel); break;
-                            case Category.Graphics: RunGraphics(result, category, 2 * seconds, Report, cancel); break;
+                            case Category.CpuSingle: CpuBenchmark.Run(category, false, seconds, Report, CoolDown, monitor.Cpu, cancel); break;
+                            case Category.CpuMulti: CpuBenchmark.Run(category, true, seconds, Report, CoolDown, monitor.Cpu, cancel); break;
+                            case Category.Graphics: RunGraphics(result, category, 2 * seconds, Report, CoolDown, monitor.Gpu, cancel); break;
                             case Category.Memory: MemoryBenchmark.Run(category, seconds, Report, cancel); break;
                             case Category.Disk: DiskBenchmark.Run(category, diskTestDir, seconds, Report, cancel); break;
                         }
@@ -68,18 +95,33 @@ namespace QuickBenchmark.Bench
                     result.Categories.Add(category);
                 }
             }
-            finally { SetThreadExecutionState(0x80000000); }
+            finally
+            {
+                monitor.Dispose();
+                SetThreadExecutionState(0x80000000);
+            }
             result.DurationSeconds = clock.Elapsed.TotalSeconds;
             return result;
         }
 
-        private static void RunGraphics(BenchmarkResult result, CategoryResult category, double seconds, Action<double> report, CancellationToken cancel)
+        private static IReadOnlyList<GpuAdapter> FindAdapters()
+        {
+            try { return GpuBenchmark.FindAdapters(); }
+            catch (Exception ex)
+            {
+                Log.Error("Graphics adapters", ex);
+                return new GpuAdapter[0];
+            }
+        }
+
+        private static void RunGraphics(BenchmarkResult result, CategoryResult category, double seconds, Action<double> report,
+            Action coolDown, ThermalResult thermal, CancellationToken cancel)
         {
             using (var gpu = new GpuBenchmark())
             {
                 result.Gpu = gpu.AdapterName;
                 result.SoftwareGpu = gpu.IsSoftware;
-                gpu.Run(category, seconds, report, cancel);
+                gpu.Run(category, seconds, report, coolDown, thermal, cancel);
             }
         }
 

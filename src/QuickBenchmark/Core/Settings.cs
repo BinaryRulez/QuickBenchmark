@@ -11,6 +11,7 @@ namespace QuickBenchmark.Core
     {
         private const string KeyLanguage = "Language";
         private const string KeyLastUpdateCheck = "LastUpdateCheck";
+        private const string KeyLimitThrottling = "LimitThrottling";
 
         private readonly string _path;
         private readonly Dictionary<string, object> _values;
@@ -47,6 +48,13 @@ namespace QuickBenchmark.Core
         {
             get => _values.GetDate(KeyLastUpdateCheck);
             set { _values[KeyLastUpdateCheck] = value?.ToString("o", CultureInfo.InvariantCulture); Save(); }
+        }
+
+        /// <summary>Pause before each demanding test to let the PC cool down.</summary>
+        public bool LimitThrottling
+        {
+            get => _values.GetBool(KeyLimitThrottling);
+            set { _values[KeyLimitThrottling] = value; Save(); }
         }
 
         private void Save()

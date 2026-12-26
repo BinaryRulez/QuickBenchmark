@@ -13,16 +13,25 @@ namespace QuickBenchmark.Bench
             () => new IntegerKernel(), () => new FloatingPointKernel(), () => new CompressionKernel(), () => new SortingKernel(),
         };
 
-        public static void Run(CategoryResult result, bool multi, double seconds, Action<double> progress, CancellationToken cancel)
+        /// <param name="coolDown">Called before each demanding test.</param>
+        /// <param name="thermal">Receives the speed lost between the start and the end; all-cores test only.</param>
+        public static void Run(CategoryResult result, bool multi, double seconds, Action<double> progress, Action coolDown,
+            ThermalResult thermal, CancellationToken cancel)
         {
             var metrics = Scoring.MetricsOf[result.Category];
             for (int i = 0; i < Kernels.Length; i++)
             {
                 progress((double)i / Kernels.Length);
+                if (multi) coolDown();
                 result.Metrics[metrics[i]] = multi
                     ? MeasureParallel(Kernels[i], Environment.ProcessorCount, seconds, cancel)
                     : Enumerable.Range(0, 3).Max(_ => MeasureParallel(Kernels[i], 1, seconds / 3, cancel)); // best slice: least disturbed
             }
+            if (!multi) return;
+            // Same work as the first test, now that the processor has been busy for a while.
+            coolDown();
+            double again = MeasureParallel(Kernels[0], Environment.ProcessorCount, seconds, cancel);
+            thermal.Slowdown = Math.Max(0, 1 - again / result.Metrics[metrics[0]]);
         }
 
         /// <summary>Total work per second over all threads, after a warm-up (JIT, CPU frequency).</summary>

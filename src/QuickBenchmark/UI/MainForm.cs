@@ -11,31 +11,37 @@ using QuickBenchmark.Core;
 namespace QuickBenchmark.UI
 {
     /// <summary>
-    /// The main window: overall score, one bar per category and the history. Everything but the buttons is
+    /// The main window: overall score, a tab with one bar per category, a tab with game estimates, and the history. Everything but the buttons is
     /// painted by hand. Closing the window only hides it; the app stays in the notification area.
     /// </summary>
     internal sealed class MainForm : Form
     {
         // Layout in pixels at 100 % scaling.
-        private const int W = 760, H = 610, Pad = 24;
-        private const int RowsTop = 172, RowHeight = 58, HistoryTop = RowsTop + 5 * RowHeight + 8, HistoryRow = 22, HistoryRows = 4;
+        private const int W = 760, H = 630, Pad = 24;
+        private const int RowsTop = 192, RowHeight = 58, HistoryTop = RowsTop + 5 * RowHeight + 8, HistoryRow = 22, HistoryRows = 4;
 
         private static readonly Color Back = Color.FromArgb(24, 26, 33), Track = Color.FromArgb(46, 50, 62), Fore = Color.FromArgb(240, 242, 247),
             Dim = Color.FromArgb(160, 167, 184), Accent = Color.FromArgb(255, 200, 30), Warning = Color.FromArgb(255, 150, 90),
-            Selected = Color.FromArgb(40, 44, 56);
+            Selected = Color.FromArgb(40, 44, 56), Good = Color.FromArgb(110, 210, 130), Bad = Color.FromArgb(240, 105, 95);
 
         private readonly History _history;
         private readonly float _scale;
         private readonly Button _run = new Button(), _copy = new Button();
+        private readonly Button _scoresTab = new Button(), _gamesTab = new Button(), _medium = new Button(), _maximum = new Button();
+        private readonly CheckBox _limit = new CheckBox();
+        private readonly Settings _settings;
         private readonly Font _title, _huge, _bold, _normal, _small;
         private BenchmarkResult _shown;
         private BenchmarkProgress? _progress;
         private int _firstHistoryRow;
+        private bool _showGames;
+        private Quality _quality = Quality.Maximum;
 
-        public event EventHandler RunRequested, CancelRequested;
+        public event EventHandler RunRequested, CancelRequested, OptionChanged;
 
-        public MainForm(History history)
+        public MainForm(History history, Settings settings)
         {
+            _settings = settings;
             _history = history;
             _shown = history.Runs.FirstOrDefault();
             // Never taller than the screen, whatever the Windows scaling.
@@ -61,6 +67,22 @@ namespace QuickBenchmark.UI
             SetUpButton(_run, new Rectangle(W - Pad - 200, 82, 200, 40), Accent, Color.Black);
             SetUpButton(_copy, new Rectangle(W - Pad - 200, 128, 200, 28), Track, Fore);
             _copy.Font = _small;
+            SetUpToggle(_scoresTab, new Rectangle(W - Pad - 184, 10, 90, 26), () => _showGames = false);
+            SetUpToggle(_gamesTab, new Rectangle(W - Pad - 90, 10, 90, 26), () => _showGames = true);
+            SetUpToggle(_medium, new Rectangle(Pad, RowsTop, 130, 24), () => _quality = Quality.Medium);
+            SetUpToggle(_maximum, new Rectangle(Pad + 134, RowsTop, 130, 24), () => _quality = Quality.Maximum);
+            _limit.Bounds = new Rectangle(S(W - Pad - 300), S(54), S(300), S(24));
+            _limit.CheckAlign = ContentAlignment.MiddleRight;
+            _limit.TextAlign = ContentAlignment.MiddleRight;
+            _limit.Font = _small;
+            _limit.ForeColor = Dim;
+            _limit.CheckedChanged += (s, e) =>
+            {
+                if (_limit.Checked == _settings.LimitThrottling) return;
+                _settings.LimitThrottling = _limit.Checked;
+                OptionChanged?.Invoke(this, EventArgs.Empty);
+            };
+            Controls.Add(_limit);
             _run.Click += (s, e) => (_progress.HasValue ? CancelRequested : RunRequested)?.Invoke(this, EventArgs.Empty);
             _copy.Click += (s, e) => CopyResults();
             ApplyTexts();
@@ -87,8 +109,27 @@ namespace QuickBenchmark.UI
             var t = L.T;
             _run.Text = _progress.HasValue ? t.Cancel : _shown == null ? t.Run : t.RunAgain;
             _copy.Text = t.Copy;
+            _limit.Text = t.LimitThrottling;
+            _limit.Checked = _settings.LimitThrottling;
+            _limit.Visible = !_progress.HasValue;
             _copy.Visible = _shown != null && !_progress.HasValue;
+            _scoresTab.Text = t.TabScores;
+            _gamesTab.Text = t.TabGames;
+            _medium.Text = t.Qualities[Quality.Medium];
+            _maximum.Text = t.Qualities[Quality.Maximum];
+            Highlight(_scoresTab, !_showGames);
+            Highlight(_gamesTab, _showGames);
+            Highlight(_medium, _quality == Quality.Medium);
+            Highlight(_maximum, _quality == Quality.Maximum);
+            _medium.Visible = _maximum.Visible = _showGames;
             Invalidate();
+        }
+
+        public void ShowGames()
+        {
+            _showGames = true;
+            ApplyTexts();
+            BringUp();
         }
 
         public void BringUp()
@@ -167,20 +208,26 @@ namespace QuickBenchmark.UI
             if (_progress.HasValue) PaintProgress(g, t, _progress.Value);
             else PaintOverall(g, t);
 
-            int y = RowsTop;
-            foreach (Category c in Enum.GetValues(typeof(Category)))
+            if (_showGames) PaintGames(g, t);
+            else
             {
-                PaintCategory(g, t, c, y);
-                y += RowHeight;
+                int y = RowsTop;
+                foreach (Category c in Enum.GetValues(typeof(Category)))
+                {
+                    PaintCategory(g, t, c, y);
+                    y += RowHeight;
+                }
             }
             PaintHistory(g, t);
-            Write(g, t.ReferenceNote, _small, Dim, Pad, H - 24, W - 2 * Pad, 18);
+            Write(g, _showGames ? t.GamesNote : t.ReferenceNote, _small, Dim, Pad, H - 24, W - 2 * Pad, 18);
         }
 
         private void PaintProgress(Graphics g, Strings t, BenchmarkProgress p)
         {
-            Write(g, t.Format(t.RunningFormat, t.Categories[p.Category]), _bold, Fore, Pad, 84, 460, 22);
+            Write(g, p.Cooling ? t.Cooling : t.Format(t.RunningFormat, t.Categories[p.Category]), _bold, Fore, Pad, 84, 460, 22);
             Bar(g, Pad, 116, 460, 12, p.Fraction);
+            if (p.CpuTemperature.HasValue || p.GpuTemperature.HasValue)
+                Write(g, ResultText.Temperatures(p.CpuTemperature, p.GpuTemperature, t), _small, Dim, Pad, 136, 460, 18);
         }
 
         private void PaintOverall(Graphics g, Strings t)
@@ -191,13 +238,18 @@ namespace QuickBenchmark.UI
                 return;
             }
             string duration = ResultText.Duration(_shown, t);
-            Write(g, duration == null ? t.Overall : t.Overall + "  ·  " + duration, _normal, Dim, Pad, 66, 500, 20);
+            Write(g, duration == null ? t.Overall : t.Overall + "  ·  " + duration, _normal, Dim, Pad, 66, 480, 20);
             string score = ResultText.Score(_shown.Overall, t);
             Write(g, score, _huge, Accent, Pad - 4, 80, 300, 60);
             float width = g.MeasureString(score, _huge, PointF.Empty, StringFormat.GenericTypographic).Width / _scale;
             Write(g, _shown.Overall.HasValue ? t.Points : t.IncompleteResult, _normal, Dim, Pad + width + 8, 112, 240, 20);
-            string warning = _shown.SoftwareGpu ? t.SoftwareGpu : _shown.OnBattery ? t.OnBattery : null;
-            if (warning != null) Write(g, warning, _small, Warning, Pad, 144, 500, 18);
+            if (_shown.CpuThermal != null && _shown.GpuThermal != null)
+                Write(g, ResultText.Temperatures(_shown.CpuThermal.MaxTemperature, _shown.GpuThermal.MaxTemperature, t, t.MaxTemperaturesFormat),
+                    _small, Dim, Pad, 144, 500, 18);
+            string status = ResultText.Throttling(_shown, t, out bool throttled);
+            string warning = throttled ? status : _shown.SoftwareGpu ? t.SoftwareGpu : _shown.OnBattery ? t.OnBattery : null;
+            if (warning != null) Write(g, warning, _small, Warning, Pad, 162, W - 2 * Pad, 18);
+            else if (status != null) Write(g, status, _small, Good, Pad, 162, W - 2 * Pad, 18);
         }
 
         private void PaintCategory(Graphics g, Strings t, Category c, int y)
@@ -210,6 +262,28 @@ namespace QuickBenchmark.UI
             // Full bar = 2000 points, twice the reference.
             Bar(g, Pad, y + 22, W - 2 * Pad, 8, Math.Min(1, (score ?? 0) / 2000.0));
             if (result != null) Write(g, ResultText.Details(result, t), _small, result.Error == null ? Dim : Warning, Pad, y + 33, W - 2 * Pad, 18);
+        }
+
+        private void PaintGames(Graphics g, Strings t)
+        {
+            const float column = 110, rowHeight = 34;
+            var titles = new[] { "1080p", "1440p", "4K" };
+            for (int i = 0; i < titles.Length; i++)
+                Write(g, titles[i], _normal, Dim, W - Pad - (titles.Length - i) * column, RowsTop + 3, column, 20, StringAlignment.Far);
+
+            float y = RowsTop + 34;
+            foreach (var game in GameEstimator.Games)
+            {
+                using (var line = new SolidBrush(Track)) g.FillRectangle(line, R(Pad, y - 1, W - 2 * Pad, 1));
+                Write(g, game.Name, _bold, Fore, Pad, y + 6, 340, 20);
+                var fps = ResultText.Fps(game, _progress.HasValue ? null : _shown, _quality);
+                for (int i = 0; i < fps.Length; i++)
+                    Write(g, fps[i].HasValue ? "≈ " + fps[i] : "–", _bold, !fps[i].HasValue ? Dim : fps[i] >= 60 ? Good : fps[i] >= 30 ? Accent : Bad,
+                        W - Pad - (fps.Length - i) * column, y + 6, column, 20, StringAlignment.Far);
+                y += rowHeight;
+            }
+            if (!_progress.HasValue && !ResultText.Fps(GameEstimator.Games[0], _shown, _quality)[0].HasValue)
+                Write(g, t.GamesUnavailable, _small, Dim, Pad, y + 2, W - 2 * Pad, 18);
         }
 
         private void PaintHistory(Graphics g, Strings t)
@@ -270,6 +344,19 @@ namespace QuickBenchmark.UI
             b.Font = _bold;
             b.Cursor = Cursors.Hand;
             Controls.Add(b);
+        }
+
+        private void SetUpToggle(Button b, Rectangle bounds, Action select)
+        {
+            SetUpButton(b, bounds, Track, Fore);
+            b.Font = _small;
+            b.Click += (s, e) => { select(); ApplyTexts(); };
+        }
+
+        private static void Highlight(Button b, bool selected)
+        {
+            b.BackColor = selected ? Accent : Track;
+            b.ForeColor = selected ? Color.Black : Fore;
         }
 
         protected override void Dispose(bool disposing)

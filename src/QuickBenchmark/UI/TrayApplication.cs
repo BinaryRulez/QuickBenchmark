@@ -36,9 +36,10 @@ namespace QuickBenchmark.UI
         {
             _settings = settings;
             _boldFont = new Font(_menu.Font, FontStyle.Bold);
-            _window = new MainForm(_history); // also installs the WinForms synchronization context
+            _window = new MainForm(_history, settings); // also installs the WinForms synchronization context
             _ui = SynchronizationContext.Current;
             _window.RunRequested += (s, e) => StartBenchmark();
+            _window.OptionChanged += (s, e) => BuildMenu();
             _window.CancelRequested += (s, e) => _run?.Cancel();
 
             Autostart.Enable(AppInfo.InstalledExe);
@@ -87,7 +88,7 @@ namespace QuickBenchmark.UI
                 BenchmarkResult result = null;
                 try
                 {
-                    result = await BenchmarkRunner.RunAsync(AppInfo.DataDir, progress, _run.Token);
+                    result = await BenchmarkRunner.RunAsync(AppInfo.DataDir, _settings.LimitThrottling, progress, _run.Token);
                 }
                 catch (OperationCanceledException) { }
                 catch (Exception ex)
@@ -126,6 +127,15 @@ namespace QuickBenchmark.UI
             if (_run == null) _menu.Items.Add(new ToolStripMenuItem(t.MenuRun, null, (s, e) => StartBenchmark()) { Font = _boldFont });
             else _menu.Items.Add(t.MenuCancel, null, (s, e) => _run?.Cancel());
             _menu.Items.Add(t.MenuOpen, null, (s, e) => _window.BringUp());
+            _menu.Items.Add(t.MenuGames, null, (s, e) => _window.ShowGames());
+            var limit = new ToolStripMenuItem(t.MenuLimitThrottling) { Checked = _settings.LimitThrottling, Enabled = _run == null };
+            limit.Click += (s, e) =>
+            {
+                _settings.LimitThrottling = !_settings.LimitThrottling;
+                BuildMenu();
+                _window.ApplyTexts();
+            };
+            _menu.Items.Add(limit);
             _menu.Items.Add(new ToolStripSeparator());
 
             var language = new ToolStripMenuItem(t.MenuLanguage);

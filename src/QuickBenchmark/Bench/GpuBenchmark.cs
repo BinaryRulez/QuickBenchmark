@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.Drawing;
 using System.Drawing.Imaging;
 using System.IO;
+using System.Linq;
 using System.Reflection;
 using System.Threading;
 using SharpDX;
@@ -17,6 +18,17 @@ using MapFlags = SharpDX.Direct3D11.MapFlags;
 
 namespace QuickBenchmark.Bench
 {
+    /// <summary>A graphics adapter able to run the test.</summary>
+    internal sealed class GpuAdapter
+    {
+        public const int Nvidia = 0x10DE;
+
+        public string Name;
+        public int VendorId;
+        public long DedicatedMemory;
+        public long Luid;
+    }
+
     /// <summary>
     /// Direct3D 11 tests rendered off-screen at 1920x1080, so neither the monitor nor V-Sync limits them:
     /// raw computing power, a heavy full-screen pixel shader and a 3D scene of about 2 million triangles.
@@ -94,14 +106,24 @@ namespace QuickBenchmark.Bench
             }
         }
 
-        public void Run(CategoryResult result, double seconds, Action<double> progress, CancellationToken cancel)
+        /// <param name="coolDown">Called before each test.</param>
+        /// <param name="thermal">Receives the speed lost between the start and the end.</param>
+        public void Run(CategoryResult result, double seconds, Action<double> progress, Action coolDown, ThermalResult thermal, CancellationToken cancel)
         {
             progress(0);
+            coolDown();
             result.Metrics[Metric.GpuCompute] = Measure(Dispatch, seconds, cancel) * OperationsPerDispatch / 1e9;
-            progress(1 / 3.0);
+            progress(0.3);
+            coolDown();
             result.Metrics[Metric.GpuPixels] = Measure(DrawPixels, seconds, cancel);
-            progress(2 / 3.0);
+            progress(0.6);
+            coolDown();
             result.Metrics[Metric.GpuScene] = Measure(DrawScene, seconds, cancel);
+            progress(0.9);
+            coolDown();
+            // Same work as the first test, now that the card has been busy for a while.
+            double again = Measure(Dispatch, seconds / 2, cancel) * OperationsPerDispatch / 1e9;
+            thermal.Slowdown = Math.Max(0, 1 - again / result.Metrics[Metric.GpuCompute]);
         }
 
         // ---- Measurement -----------------------------------------------------
@@ -184,6 +206,35 @@ namespace QuickBenchmark.Bench
 
         // ---- Set-up ----------------------------------------------------------
 
+        /// <summary>The usable adapters, starting with the one the test runs on.</summary>
+        public static IReadOnlyList<GpuAdapter> FindAdapters()
+        {
+            var list = new List<GpuAdapter>();
+            using (var factory = new Factory1())
+                foreach (var adapter in factory.Adapters1)
+                    using (adapter)
+                    {
+                        if (!IsUsable(adapter)) continue;
+                        var d = adapter.Description1;
+                        list.Add(new GpuAdapter
+                        {
+                            Name = d.Description.TrimEnd('\0'),
+                            VendorId = d.VendorId,
+                            DedicatedMemory = (long)d.DedicatedVideoMemory,
+                            Luid = d.Luid,
+                        });
+                    }
+            return list.OrderByDescending(a => a.DedicatedMemory).ToList(); // stable, like PickAdapter
+        }
+
+        private static bool IsUsable(Adapter1 adapter)
+        {
+            var d = adapter.Description1;
+            return (d.Flags & AdapterFlags.Software) == 0
+                && d.VendorId != 0x1414 // Microsoft Basic Render Driver
+                && Device.IsSupportedFeatureLevel(adapter, FeatureLevel.Level_11_0);
+        }
+
         /// <summary>The Direct3D 11 hardware adapter with the most dedicated memory; null when there is none.</summary>
         private static Adapter1 PickAdapter()
         {
@@ -193,13 +244,8 @@ namespace QuickBenchmark.Bench
             {
                 foreach (var adapter in factory.Adapters1)
                 {
-                    var d = adapter.Description1;
-                    long memory = (long)d.DedicatedVideoMemory;
-                    bool usable = (d.Flags & AdapterFlags.Software) == 0
-                        && d.VendorId != 0x1414 // Microsoft Basic Render Driver
-                        && memory > bestMemory
-                        && Device.IsSupportedFeatureLevel(adapter, FeatureLevel.Level_11_0);
-                    if (!usable) { adapter.Dispose(); continue; }
+                    long memory = (long)adapter.Description1.DedicatedVideoMemory;
+                    if (memory <= bestMemory || !IsUsable(adapter)) { adapter.Dispose(); continue; }
                     best?.Dispose();
                     best = adapter;
                     bestMemory = memory;

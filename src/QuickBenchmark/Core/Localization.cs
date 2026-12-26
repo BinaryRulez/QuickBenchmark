@@ -11,7 +11,7 @@ namespace QuickBenchmark.Core
         public CultureInfo Culture;
 
         // Menu
-        public string MenuRun, MenuCancel, MenuOpen, MenuLanguage, MenuLanguageSystem, MenuCheckUpdates, MenuInstallUpdateFormat,
+        public string MenuRun, MenuCancel, MenuOpen, MenuGames, MenuLimitThrottling, MenuLanguage, MenuLanguageSystem, MenuCheckUpdates, MenuInstallUpdateFormat,
             MenuAboutFormat, MenuQuit;
 
         // Tray messages
@@ -24,7 +24,12 @@ namespace QuickBenchmark.Core
         public string Overall, Points, NoResult, IncompleteResult, RunningFormat, Run, RunAgain, Cancel, Copy, Copied, HistoryTitle, NotMeasuredFormat;
         public string HardwareFormat;     // {0} cpu, {1} threads, {2} gpu, {3} RAM
         public string SoftwareGpu, OnBattery, ReferenceNote;
+        public string TabScores, TabGames, GamesTitle, GamesNote, GamesUnavailable;
         public string DateFormat;
+        public Dictionary<Quality, string> Qualities;
+        // Temperatures: {0} = degrees or percentage
+        public string LimitThrottling, Cooling, CpuTemperatureFormat, GpuTemperatureFormat, TemperatureUnknown, MaxTemperaturesFormat;
+        public string NoThrottling, CpuThrottling, GpuThrottling, CpuSlowdownFormat, GpuSlowdownFormat, LimitedThrottling;
         public string DurationFormat;     // {0} = "42 s" or "1 min 05 s"
         public Dictionary<Category, string> Categories;
         public Dictionary<Category, string> ShortCategories;
@@ -37,6 +42,20 @@ namespace QuickBenchmark.Core
             MenuRun = "Run a quick benchmark",
             MenuCancel = "Stop the benchmark",
             MenuOpen = "Open Quick Benchmark",
+            MenuGames = "Game FPS estimates",
+            MenuLimitThrottling = "Limit thermal throttling during the test",
+            LimitThrottling = "Limit thermal throttling (longer)",
+            Cooling = "Cooling down…",
+            CpuTemperatureFormat = "CPU {0}",
+            GpuTemperatureFormat = "graphics {0}",
+            TemperatureUnknown = "not reported",
+            MaxTemperaturesFormat = "Highest temperatures: {0}, {1}",
+            NoThrottling = "No throttling detected",
+            CpuThrottling = "Thermal throttling: CPU",
+            GpuThrottling = "Thermal throttling: graphics card",
+            CpuSlowdownFormat = "CPU {0:0} % slower at the end (heat or power limit)",
+            GpuSlowdownFormat = "Graphics {0:0} % slower at the end (heat or power limit)",
+            LimitedThrottling = "with cooling pauses",
             MenuLanguage = "Language",
             MenuLanguageSystem = "System default",
             MenuCheckUpdates = "Check for updates",
@@ -75,7 +94,13 @@ namespace QuickBenchmark.Core
             SoftwareGpu = "No usable graphics card: rendered by the CPU",
             OnBattery = "Measured on battery: plug the PC in for its full speed",
             ReferenceNote = "1,000 points ≈ a mid-range PC (provisional estimate)",
+            TabScores = "Scores",
+            TabGames = "Games",
+            GamesTitle = "Estimated FPS in games",
+            GamesNote = "Estimated from your scores, about ±30 %. No game was run. Without ray tracing, DLSS or FSR.",
+            GamesUnavailable = "Run a complete benchmark on a PC with a graphics card to see the estimates.",
             DateFormat = "MMM d, yyyy HH:mm",
+            Qualities = new Dictionary<Quality, string> { [Quality.Medium] = "Medium quality", [Quality.Maximum] = "Maximum quality" },
             DurationFormat = "Test duration: {0}",
             Categories = new Dictionary<Category, string>
             {
@@ -120,6 +145,20 @@ namespace QuickBenchmark.Core
             MenuRun = "Lancer un benchmark rapide",
             MenuCancel = "Arrêter le benchmark",
             MenuOpen = "Ouvrir Quick Benchmark",
+            MenuGames = "Estimation des FPS en jeu",
+            MenuLimitThrottling = "Limiter le thermal throttling durant le test",
+            LimitThrottling = "Limiter le thermal throttling (plus long)",
+            Cooling = "Refroidissement…",
+            CpuTemperatureFormat = "processeur {0}",
+            GpuTemperatureFormat = "carte graphique {0}",
+            TemperatureUnknown = "non disponible",
+            MaxTemperaturesFormat = "Températures max : {0}, {1}",
+            NoThrottling = "Pas de throttling détecté",
+            CpuThrottling = "Thermal throttling : processeur",
+            GpuThrottling = "Thermal throttling : carte graphique",
+            CpuSlowdownFormat = "Processeur ralenti de {0:0} % en fin de test (chaleur ou limite de puissance)",
+            GpuSlowdownFormat = "Carte graphique ralentie de {0:0} % en fin de test (chaleur ou limite de puissance)",
+            LimitedThrottling = "avec pauses de refroidissement",
             MenuLanguage = "Langue",
             MenuLanguageSystem = "Langue du système",
             MenuCheckUpdates = "Rechercher une mise à jour",
@@ -158,7 +197,13 @@ namespace QuickBenchmark.Core
             SoftwareGpu = "Pas de carte graphique utilisable : rendu fait par le processeur",
             OnBattery = "Mesuré sur batterie : branche le PC pour sa pleine vitesse",
             ReferenceNote = "1 000 points ≈ un PC de milieu de gamme (estimation provisoire)",
+            TabScores = "Scores",
+            TabGames = "Jeux",
+            GamesTitle = "FPS estimés en jeu",
+            GamesNote = "Estimé d'après tes scores, à environ ±30 %. Aucun jeu n'est lancé. Sans ray tracing, DLSS ni FSR.",
+            GamesUnavailable = "Lance un benchmark complet sur un PC avec carte graphique pour voir les estimations.",
             DateFormat = "d MMM yyyy HH:mm",
+            Qualities = new Dictionary<Quality, string> { [Quality.Medium] = "Qualité moyenne", [Quality.Maximum] = "Qualité maximale" },
             DurationFormat = "Durée du test : {0}",
             Categories = new Dictionary<Category, string>
             {

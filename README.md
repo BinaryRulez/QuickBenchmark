@@ -16,7 +16,7 @@ graphics card, memory and disk.
 Quick Benchmark lives in the notification area as a **lightning bolt**.
 
 - **Left click** opens the window: overall score, one score per category, raw measurements, history.
-- **Right click** opens the menu: run a quick benchmark, language (English or French), check for
+- **Right click** opens the menu: run a quick benchmark, game estimates, limit throttling, language (English or French), check for
   updates, quit.
 
 Close games and heavy apps before a run, and plug a laptop in. The bolt turns orange during the run.
@@ -47,6 +47,46 @@ measurements, so they are rescored if the references change.
 Known limits: the CPU tests use neither AVX nor other vector instructions, at most 64 logical
 processors are used, and the disk is tested one request at a time, so NVMe drives show less than the
 figures on their box.
+
+## Temperatures and throttling
+
+During a run, Quick Benchmark reads the temperatures twice a second and keeps the highest ones. It also
+repeats the first all-cores test and the first graphics test at the end, and compares the speeds.
+
+- **Thermal throttling** is reported when Windows or the NVIDIA driver says that heat is limiting the
+  speed, or when the end is at least 7 % slower while the component is hot (90 °C for the processor,
+  83 °C for the graphics card).
+- **A slowdown** without that proof is reported as such: it can also come from a power limit.
+
+**Limit thermal throttling during the test** (menu or window) waits before each demanding test until the
+PC is almost as cool as at the start, 20 seconds at most each time. The run then takes up to 3 minutes
+longer and shows what the PC can do when cool. Leave it off to measure real conditions.
+
+Temperatures are read without administrator rights and without a driver. Graphics cards nearly always
+report theirs. The processor's comes from the motherboard's ACPI sensor, or from the graphics part built
+into the processor; it is approximate, and many PCs do not report it at all.
+
+## Game estimates
+
+The **Games** tab estimates the average FPS of seven games that have lasted for years, at 1080p, 1440p
+and 4K, in medium and maximum quality. **No game is run**: the numbers are computed from your scores.
+Expect errors of about 30 %, and treat them as an order of magnitude.
+
+For each game, the processor scores give the frame rate the processor can prepare, the graphics score
+the frame rate the graphics card can draw at that resolution, and the slower of the two decides
+([`GameEstimator.cs`](src/QuickBenchmark/Bench/GameEstimator.cs)). The estimates assume native
+resolution, without ray tracing, DLSS, FSR or frame generation. They ignore the amount of graphics
+memory, game updates and mods.
+
+| Game | Based on |
+|---|---|
+| League of Legends | [LaptopMedia](https://laptopmedia.com/?p=1073066), [Notebookcheck](https://www.notebookcheck.net/League-of-Legends-LoL-Laptop-and-Desktop-Benchmarks.426961.0.html) |
+| Minecraft (Java, no mods) | [Nemez](https://nemez.net/posts/20240414-minecraft-cpu-performance-testing/page-2/) for the processor; the graphics card side is our own guess |
+| Counter-Strike 2 | [Notebookcheck](https://www.notebookcheck.net/Counter-Strike-2-in-review-laptop-and-desktop-benchmarks.767018.0.html) |
+| GTA V (original version) | [Notebookcheck](https://www.notebookcheck.net/Ryzen-7-7745HX-performance-debut-Lenovo-Legion-Pro-5-16-Gen-8-laptop-review.717942.0.html); medium quality is our own guess |
+| The Witcher 3 (before the 4.0 update) | [Notebookcheck](https://www.notebookcheck.net/Ryzen-7-7745HX-performance-debut-Lenovo-Legion-Pro-5-16-Gen-8-laptop-review.717942.0.html), "medium" is its High preset without HairWorks |
+| Red Dead Redemption 2 | [Notebookcheck](https://www.notebookcheck.net/Red-Dead-Redemption-2-Notebook-and-PC-Benchmarks.446993.0.html), [KitGuru](https://kitguru.net/components/graphic-cards/dominic-moass/pny-rtx-3060-xlr8-gaming-review/15) |
+| Cyberpunk 2077 | [Notebookcheck](https://notebookcheck.net/GeForce-RTX-4070-4060-4050-Laptop-Analysis-Nvidia-s-new-Mainstream-Laptop-GPUs-in-Review.696414.0.html) |
 
 ## Install
 
