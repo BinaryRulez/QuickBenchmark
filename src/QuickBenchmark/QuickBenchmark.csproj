@@ -1,0 +1,46 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <!-- .NET Framework 4.8 ships with Windows 10/11: no runtime to install, tiny single exe. -->
+    <TargetFramework>net48</TargetFramework>
+    <RootNamespace>QuickBenchmark</RootNamespace>
+    <AssemblyName>QuickBenchmark</AssemblyName>
+    <Description>Quick PC benchmark in the Windows notification area.</Description>
+    <ApplicationIcon>Assets\QuickBenchmark.ico</ApplicationIcon>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <PlatformTarget>AnyCPU</PlatformTarget>
+    <Prefer32Bit>false</Prefer32Bit>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <!-- Benchmark kernels must always run optimized code, whatever the configuration. -->
+    <Optimize>true</Optimize>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <DebugType>embedded</DebugType>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="SharpDX" Version="4.2.0" GeneratePathProperty="true" />
+    <PackageReference Include="SharpDX.DXGI" Version="4.2.0" GeneratePathProperty="true" />
+    <PackageReference Include="SharpDX.Direct3D11" Version="4.2.0" GeneratePathProperty="true" />
+    <PackageReference Include="SharpDX.D3DCompiler" Version="4.2.0" GeneratePathProperty="true" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Reference Include="System.Net.Http" />
+    <Reference Include="System.Windows.Forms" />
+  </ItemGroup>
+
+  <!-- Single-file distribution: the Direct3D bindings are embedded and loaded from memory (Setup/LibLoader.cs). -->
+  <ItemGroup>
+    <EmbeddedResource Include="$(PkgSharpDX)\lib\net45\SharpDX.dll" LogicalName="lib.SharpDX.dll" Visible="false" />
+    <EmbeddedResource Include="$(PkgSharpDX_DXGI)\lib\net45\SharpDX.DXGI.dll" LogicalName="lib.SharpDX.DXGI.dll" Visible="false" />
+    <EmbeddedResource Include="$(PkgSharpDX_Direct3D11)\lib\net45\SharpDX.Direct3D11.dll" LogicalName="lib.SharpDX.Direct3D11.dll" Visible="false" />
+    <EmbeddedResource Include="$(PkgSharpDX_D3DCompiler)\lib\net45\SharpDX.D3DCompiler.dll" LogicalName="lib.SharpDX.D3DCompiler.dll" Visible="false" />
+    <EmbeddedResource Include="Bench\Shaders.hlsl" LogicalName="Shaders.hlsl" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="QuickBenchmark.Tests" />
+  </ItemGroup>
+
+</Project>

@@ -1,0 +1,258 @@
+using System;
+using System.Diagnostics;
+using System.Drawing;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Windows.Forms;
+using QuickBenchmark.Bench;
+using QuickBenchmark.Core;
+using QuickBenchmark.Setup;
+using Timer = System.Windows.Forms.Timer;
+
+namespace QuickBenchmark.UI
+{
+    /// <summary>The notification-area application: icon, menu, benchmark runs and update checks.</summary>
+    internal sealed class TrayApplication : ApplicationContext
+    {
+        private static readonly TimeSpan UpdateCheckPeriod = TimeSpan.FromHours(24);
+
+        private readonly Settings _settings;
+        private readonly History _history = new History(AppInfo.HistoryFile);
+        private readonly NotifyIcon _tray;
+        private readonly ContextMenuStrip _menu = new ContextMenuStrip();
+        private readonly Icon _idleIcon = BoltIcon.Create(false), _runningIcon = BoltIcon.Create(true);
+        private readonly Font _boldFont;
+        private readonly MainForm _window;
+        private readonly Timer _updateTimer = new Timer { Interval = 5000 };
+        private readonly SynchronizationContext _ui;
+        private readonly EventWaitHandle _quitEvent, _showEvent;
+        private readonly RegisteredWaitHandle _quitWait, _showWait;
+        private CancellationTokenSource _run;
+        private ReleaseInfo _update;
+        private bool _updateAnnounced, _updating, _exiting;
+
+        public TrayApplication(Settings settings, string startupNotice)
+        {
+            _settings = settings;
+            _boldFont = new Font(_menu.Font, FontStyle.Bold);
+            _window = new MainForm(_history); // also installs the WinForms synchronization context
+            _ui = SynchronizationContext.Current;
+            _window.RunRequested += (s, e) => StartBenchmark();
+            _window.CancelRequested += (s, e) => _run?.Cancel();
+
+            Autostart.Enable(AppInfo.InstalledExe);
+
+            _tray = new NotifyIcon { ContextMenuStrip = _menu, Icon = _idleIcon };
+            _tray.MouseClick += (s, e) => { if (e.Button == MouseButtons.Left) _window.BringUp(); };
+            _tray.BalloonTipClicked += (s, e) => _window.BringUp();
+            BuildMenu();
+            UpdateTooltip(null);
+            _tray.Visible = true;
+
+            // Signals from the installer (quit before an update) and from a second launch (show the window).
+            _quitEvent = new EventWaitHandle(false, EventResetMode.AutoReset, AppInfo.QuitEventName);
+            _showEvent = new EventWaitHandle(false, EventResetMode.AutoReset, AppInfo.ShowEventName);
+            _quitWait = ThreadPool.RegisterWaitForSingleObject(_quitEvent, (s, t) => _ui.Post(_ => ExitApplication(), null), null, Timeout.Infinite, true);
+            _showWait = ThreadPool.RegisterWaitForSingleObject(_showEvent, (s, t) => _ui.Post(_ => _window.BringUp(), null), null, Timeout.Infinite, false);
+
+            if (startupNotice != null) Notify(startupNotice, ToolTipIcon.Info);
+
+            // First check shortly after start, then hourly (at most one request per day).
+            _updateTimer.Tick += async (s, e) =>
+            {
+                _updateTimer.Interval = 60 * 60 * 1000;
+                await CheckForUpdateAsync(false);
+            };
+            _updateTimer.Start();
+        }
+
+        // ---- Benchmark ---------------------------------------------------------
+
+        private async void StartBenchmark()
+        {
+            if (_run != null || _exiting) return;
+            _window.BringUp();
+            using (_run = new CancellationTokenSource())
+            {
+                _tray.Icon = _runningIcon;
+                BuildMenu();
+                var progress = new Progress<BenchmarkProgress>(p =>
+                {
+                    if (_run == null || _exiting) return; // a late report
+                    _window.SetProgress(p);
+                    UpdateTooltip(p.Fraction);
+                });
+                _window.SetProgress(new BenchmarkProgress());
+                BenchmarkResult result = null;
+                try
+                {
+                    result = await BenchmarkRunner.RunAsync(AppInfo.DataDir, progress, _run.Token);
+                }
+                catch (OperationCanceledException) { }
+                catch (Exception ex)
+                {
+                    Log.Error("Benchmark failed", ex);
+                    if (!_exiting) Notify(L.T.Format(L.T.RunFailedFormat, ex.Message), ToolTipIcon.Error);
+                }
+                _run = null;
+                if (_exiting) return;
+
+                if (result != null) _history.Add(result);
+                _window.SetProgress(null);
+                if (result != null) _window.ShowResult(result);
+                _tray.Icon = _idleIcon;
+                BuildMenu();
+                UpdateTooltip(null);
+                if (result != null && Form.ActiveForm != _window)
+                    Notify(result.Overall.HasValue ? L.T.Format(L.T.FinishedFormat, result.Overall) : L.T.FinishedPartial, ToolTipIcon.Info);
+            }
+        }
+
+        private void UpdateTooltip(double? fraction)
+        {
+            var t = L.T;
+            int? last = _history.Runs.FirstOrDefault()?.Overall;
+            _tray.Text = fraction.HasValue ? t.Format(t.TooltipRunningFormat, fraction.Value * 100)
+                : last.HasValue ? t.Format(t.TooltipScoreFormat, last) : t.TooltipIdle;
+        }
+
+        // ---- Menu --------------------------------------------------------------
+
+        private void BuildMenu()
+        {
+            var t = L.T;
+            _menu.Items.Clear();
+            if (_run == null) _menu.Items.Add(new ToolStripMenuItem(t.MenuRun, null, (s, e) => StartBenchmark()) { Font = _boldFont });
+            else _menu.Items.Add(t.MenuCancel, null, (s, e) => _run?.Cancel());
+            _menu.Items.Add(t.MenuOpen, null, (s, e) => _window.BringUp());
+            _menu.Items.Add(new ToolStripSeparator());
+
+            var language = new ToolStripMenuItem(t.MenuLanguage);
+            language.DropDownItems.Add(LanguageItem(t.MenuLanguageSystem, "auto"));
+            language.DropDownItems.Add(LanguageItem("English", "en"));
+            language.DropDownItems.Add(LanguageItem("Français", "fr"));
+            _menu.Items.Add(language);
+
+            bool newer = Updater.IsNewer(_update);
+            var update = new ToolStripMenuItem(newer ? t.Format(t.MenuInstallUpdateFormat, _update.Version.ToString(3)) : t.MenuCheckUpdates,
+                null, async (s, e) => await OnUpdateMenuAsync()) { Enabled = !_updating };
+            if (newer) update.Font = _boldFont;
+            _menu.Items.Add(update);
+            _menu.Items.Add(t.Format(t.MenuAboutFormat, AppInfo.VersionString), null, (s, e) => OpenRepository());
+            _menu.Items.Add(new ToolStripSeparator());
+            _menu.Items.Add(t.MenuQuit, null, (s, e) =>
+            {
+                // "Quit" also removes the autostart entry; launching the app again restores it.
+                Autostart.Disable();
+                ExitApplication();
+            });
+        }
+
+        private ToolStripMenuItem LanguageItem(string text, string value)
+        {
+            var item = new ToolStripMenuItem(text) { Checked = string.Equals(_settings.Language, value, StringComparison.OrdinalIgnoreCase) };
+            item.Click += (s, e) =>
+            {
+                _settings.Language = value;
+                L.Apply(value);
+                BuildMenu();
+                if (_run == null) UpdateTooltip(null);
+                _window.ApplyTexts();
+            };
+            return item;
+        }
+
+        private static void OpenRepository()
+        {
+            try { Process.Start(AppInfo.RepoUrl); }
+            catch (Exception ex) { Log.Error("Could not open " + AppInfo.RepoUrl, ex); }
+        }
+
+        private void Notify(string text, ToolTipIcon icon) => _tray.ShowBalloonTip(5000, "Quick Benchmark", text, icon);
+
+        // ---- Updates -----------------------------------------------------------
+
+        private async Task OnUpdateMenuAsync()
+        {
+            if (!Updater.IsNewer(_update))
+            {
+                await CheckForUpdateAsync(true);
+                return;
+            }
+            _updating = true;
+            BuildMenu();
+            try
+            {
+                Notify(L.T.UpdateDownloading, ToolTipIcon.Info);
+                await Updater.DownloadAndInstallAsync(_update);
+                // The downloaded installer signals this instance to quit, then starts the new version.
+            }
+            catch (Exception ex)
+            {
+                Log.Error("Update failed", ex);
+                Notify(L.T.Format(L.T.UpdateFailedFormat, ex.Message), ToolTipIcon.Error);
+                _updating = false;
+                BuildMenu();
+            }
+        }
+
+        private async Task CheckForUpdateAsync(bool interactive)
+        {
+            // Never in the middle of a benchmark: the network and CPU use would disturb it.
+            if (!interactive && (_run != null || DateTimeOffset.Now - _settings.LastUpdateCheck < UpdateCheckPeriod)) return;
+            try
+            {
+                var latest = await Updater.GetLatestAsync();
+                if (_exiting) return;
+                _settings.LastUpdateCheck = DateTimeOffset.Now;
+                if (Updater.IsNewer(latest))
+                {
+                    _update = latest;
+                    BuildMenu();
+                    if (interactive || !_updateAnnounced)
+                        Notify(L.T.Format(L.T.UpdateAvailableFormat, latest.Version.ToString(3)), ToolTipIcon.Info);
+                    _updateAnnounced = true;
+                }
+                else if (interactive) Notify(L.T.Format(L.T.UpToDateFormat, AppInfo.VersionString), ToolTipIcon.Info);
+            }
+            catch (Exception ex)
+            {
+                Log.Error("Update check failed", ex);
+                if (interactive && !_exiting) Notify(L.T.Format(L.T.UpdateCheckFailedFormat, ex.Message), ToolTipIcon.Warning);
+            }
+        }
+
+        // ---- Lifetime ----------------------------------------------------------
+
+        private void ExitApplication()
+        {
+            if (_exiting) return;
+            _exiting = true;
+            _run?.Cancel();
+            _updateTimer.Stop();
+            _tray.Visible = false;
+            _window.Hide();
+            ExitThread();
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+            {
+                _quitWait.Unregister(null);
+                _showWait.Unregister(null);
+                _quitEvent.Dispose();
+                _showEvent.Dispose();
+                _updateTimer.Dispose();
+                _tray.Dispose();
+                _menu.Dispose();
+                _window.Dispose();
+                _boldFont.Dispose();
+                _idleIcon.Dispose();
+                _runningIcon.Dispose();
+            }
+            base.Dispose(disposing);
+        }
+    }
+}
