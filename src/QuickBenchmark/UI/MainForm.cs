@@ -1,0 +1,280 @@
+using System;
+using System.Collections.Generic;
+using System.Drawing;
+using System.Drawing.Drawing2D;
+using System.Drawing.Text;
+using System.Linq;
+using System.Windows.Forms;
+using QuickBenchmark.Bench;
+using QuickBenchmark.Core;
+
+namespace QuickBenchmark.UI
+{
+    /// <summary>
+    /// The main window: overall score, one bar per category and the history. Everything but the buttons is
+    /// painted by hand. Closing the window only hides it; the app stays in the notification area.
+    /// </summary>
+    internal sealed class MainForm : Form
+    {
+        // Layout in pixels at 100 % scaling.
+        private const int W = 760, H = 610, Pad = 24;
+        private const int RowsTop = 172, RowHeight = 58, HistoryTop = RowsTop + 5 * RowHeight + 8, HistoryRow = 22, HistoryRows = 4;
+
+        private static readonly Color Back = Color.FromArgb(24, 26, 33), Track = Color.FromArgb(46, 50, 62), Fore = Color.FromArgb(240, 242, 247),
+            Dim = Color.FromArgb(160, 167, 184), Accent = Color.FromArgb(255, 200, 30), Warning = Color.FromArgb(255, 150, 90),
+            Selected = Color.FromArgb(40, 44, 56);
+
+        private readonly History _history;
+        private readonly float _scale;
+        private readonly Button _run = new Button(), _copy = new Button();
+        private readonly Font _title, _huge, _bold, _normal, _small;
+        private BenchmarkResult _shown;
+        private BenchmarkProgress? _progress;
+        private int _firstHistoryRow;
+
+        public event EventHandler RunRequested, CancelRequested;
+
+        public MainForm(History history)
+        {
+            _history = history;
+            _shown = history.Runs.FirstOrDefault();
+            // Never taller than the screen, whatever the Windows scaling.
+            _scale = Math.Min(Dpi.Scale, Screen.PrimaryScreen.WorkingArea.Height * 0.93f / (H + 40));
+
+            Text = "Quick Benchmark";
+            Icon = Program.AppIcon;
+            AutoScaleMode = AutoScaleMode.None;
+            ClientSize = new Size(S(W), S(H));
+            FormBorderStyle = FormBorderStyle.FixedSingle;
+            MaximizeBox = false;
+            StartPosition = FormStartPosition.CenterScreen;
+            BackColor = Back;
+            ForeColor = Fore;
+            DoubleBuffered = true;
+
+            _title = MakeFont(20, FontStyle.Bold);
+            _huge = MakeFont(46, FontStyle.Bold);
+            _bold = MakeFont(15, FontStyle.Bold);
+            _normal = MakeFont(14, FontStyle.Regular);
+            _small = MakeFont(12, FontStyle.Regular);
+
+            SetUpButton(_run, new Rectangle(W - Pad - 200, 82, 200, 40), Accent, Color.Black);
+            SetUpButton(_copy, new Rectangle(W - Pad - 200, 128, 200, 28), Track, Fore);
+            _copy.Font = _small;
+            _run.Click += (s, e) => (_progress.HasValue ? CancelRequested : RunRequested)?.Invoke(this, EventArgs.Empty);
+            _copy.Click += (s, e) => CopyResults();
+            ApplyTexts();
+        }
+
+        // ---- State -------------------------------------------------------------
+
+        /// <summary>Null when no benchmark is running.</summary>
+        public void SetProgress(BenchmarkProgress? progress)
+        {
+            _progress = progress;
+            ApplyTexts();
+        }
+
+        public void ShowResult(BenchmarkResult result)
+        {
+            _shown = result;
+            _firstHistoryRow = 0;
+            ApplyTexts();
+        }
+
+        public void ApplyTexts()
+        {
+            var t = L.T;
+            _run.Text = _progress.HasValue ? t.Cancel : _shown == null ? t.Run : t.RunAgain;
+            _copy.Text = t.Copy;
+            _copy.Visible = _shown != null && !_progress.HasValue;
+            Invalidate();
+        }
+
+        public void BringUp()
+        {
+            Show();
+            if (WindowState == FormWindowState.Minimized) WindowState = FormWindowState.Normal;
+            Activate();
+        }
+
+        private void CopyResults()
+        {
+            try
+            {
+                Clipboard.SetText(ResultText.Export(_shown, L.T));
+                _copy.Text = L.T.Copied;
+            }
+            catch (System.Runtime.InteropServices.ExternalException ex) { Log.Error("Clipboard", ex); } // held by another app
+        }
+
+        protected override void OnFormClosing(FormClosingEventArgs e)
+        {
+            if (e.CloseReason == CloseReason.UserClosing)
+            {
+                e.Cancel = true;
+                Hide();
+            }
+            base.OnFormClosing(e);
+        }
+
+        // ---- History -------------------------------------------------------------
+
+        private int HistoryIndexAt(Point p)
+        {
+            int row = (int)Math.Floor((p.Y / _scale - HistoryTop - 24) / HistoryRow);
+            int index = _firstHistoryRow + row;
+            return row >= 0 && row < HistoryRows && index < _history.Runs.Count ? index : -1;
+        }
+
+        protected override void OnMouseMove(MouseEventArgs e)
+        {
+            Cursor = HistoryIndexAt(e.Location) >= 0 ? Cursors.Hand : Cursors.Default;
+            base.OnMouseMove(e);
+        }
+
+        protected override void OnMouseClick(MouseEventArgs e)
+        {
+            int index = HistoryIndexAt(e.Location);
+            if (index >= 0)
+            {
+                _shown = _history.Runs[index];
+                ApplyTexts();
+            }
+            base.OnMouseClick(e);
+        }
+
+        protected override void OnMouseWheel(MouseEventArgs e)
+        {
+            int last = Math.Max(0, _history.Runs.Count - HistoryRows);
+            _firstHistoryRow = Math.Max(0, Math.Min(last, _firstHistoryRow - Math.Sign(e.Delta)));
+            Invalidate();
+            base.OnMouseWheel(e);
+        }
+
+        // ---- Painting --------------------------------------------------------------
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            var g = e.Graphics;
+            var t = L.T;
+            g.TextRenderingHint = TextRenderingHint.ClearTypeGridFit;
+
+            BoltIcon.Paint(g, R(Pad, 18, 32, 32), _progress.HasValue);
+            Write(g, "Quick Benchmark", _title, Fore, Pad + 42, 12, 400, 26);
+            if (_shown != null) Write(g, ResultText.Hardware(_shown, t), _small, Dim, Pad + 42, 38, W - 2 * Pad - 42, 18);
+
+            if (_progress.HasValue) PaintProgress(g, t, _progress.Value);
+            else PaintOverall(g, t);
+
+            int y = RowsTop;
+            foreach (Category c in Enum.GetValues(typeof(Category)))
+            {
+                PaintCategory(g, t, c, y);
+                y += RowHeight;
+            }
+            PaintHistory(g, t);
+            Write(g, t.ReferenceNote, _small, Dim, Pad, H - 24, W - 2 * Pad, 18);
+        }
+
+        private void PaintProgress(Graphics g, Strings t, BenchmarkProgress p)
+        {
+            Write(g, t.Format(t.RunningFormat, t.Categories[p.Category]), _bold, Fore, Pad, 84, 460, 22);
+            Bar(g, Pad, 116, 460, 12, p.Fraction);
+        }
+
+        private void PaintOverall(Graphics g, Strings t)
+        {
+            if (_shown == null)
+            {
+                Write(g, t.NoResult, _normal, Dim, Pad, 84, 480, 50);
+                return;
+            }
+            Write(g, t.Overall, _normal, Dim, Pad, 66, 300, 20);
+            string score = ResultText.Score(_shown.Overall, t);
+            Write(g, score, _huge, Accent, Pad - 4, 80, 300, 60);
+            float width = g.MeasureString(score, _huge, PointF.Empty, StringFormat.GenericTypographic).Width / _scale;
+            Write(g, _shown.Overall.HasValue ? t.Points : t.IncompleteResult, _normal, Dim, Pad + width + 8, 112, 240, 20);
+            string warning = _shown.SoftwareGpu ? t.SoftwareGpu : _shown.OnBattery ? t.OnBattery : null;
+            if (warning != null) Write(g, warning, _small, Warning, Pad, 144, 500, 18);
+        }
+
+        private void PaintCategory(Graphics g, Strings t, Category c, int y)
+        {
+            var result = _progress.HasValue ? null : _shown?[c];
+            bool active = _progress.HasValue && _progress.Value.Category == c;
+            Write(g, t.Categories[c], _bold, active ? Accent : Fore, Pad, y, 400, 20);
+            int? score = result?.Score;
+            Write(g, ResultText.Score(score, t), _bold, score.HasValue ? Fore : Dim, W - Pad - 120, y, 120, 20, StringAlignment.Far);
+            // Full bar = 2000 points, twice the reference.
+            Bar(g, Pad, y + 22, W - 2 * Pad, 8, Math.Min(1, (score ?? 0) / 2000.0));
+            if (result != null) Write(g, ResultText.Details(result, t), _small, result.Error == null ? Dim : Warning, Pad, y + 33, W - 2 * Pad, 18);
+        }
+
+        private void PaintHistory(Graphics g, Strings t)
+        {
+            if (_history.Runs.Count == 0) return;
+            var categories = (Category[])Enum.GetValues(typeof(Category));
+            const float dateWidth = 170;
+            float column = (W - 2 * Pad - dateWidth) / (categories.Length + 1);
+            void Row(float y, string first, IEnumerable<string> cells, Font font, Color color)
+            {
+                Write(g, first, font, color, Pad, y, dateWidth, 18);
+                float x = Pad + dateWidth;
+                foreach (string cell in cells) { Write(g, cell, font, color, x, y, column, 18, StringAlignment.Far); x += column; }
+            }
+
+            Row(HistoryTop, t.HistoryTitle, new[] { t.Overall }.Concat(categories.Select(c => t.ShortCategories[c])), _small, Dim);
+            int line = 0;
+            foreach (var r in _history.Runs.Skip(_firstHistoryRow).Take(HistoryRows))
+            {
+                float y = HistoryTop + 24 + line++ * HistoryRow;
+                if (r == _shown)
+                    using (var brush = new SolidBrush(Selected)) g.FillRectangle(brush, R(Pad - 8, y - 2, W - 2 * Pad + 16, HistoryRow));
+                Row(y, r.Date.LocalDateTime.ToString(t.DateFormat, t.Culture),
+                    new[] { r.Overall }.Concat(categories.Select(c => r[c]?.Score)).Select(s => ResultText.Score(s, t)), _small, Fore);
+            }
+        }
+
+        private void Bar(Graphics g, float x, float y, float width, float height, double fraction)
+        {
+            using (var track = new SolidBrush(Track)) g.FillRectangle(track, R(x, y, width, height));
+            var filled = R(x, y, (float)(width * Math.Max(0, Math.Min(1, fraction))), height);
+            if (filled.Width < 1) return;
+            using (var brush = new LinearGradientBrush(R(x - 1, y, width + 2, height), Color.FromArgb(255, 122, 26), Accent, 0f))
+                g.FillRectangle(brush, filled);
+        }
+
+        private void Write(Graphics g, string text, Font font, Color color, float x, float y, float width, float height,
+            StringAlignment alignment = StringAlignment.Near)
+        {
+            using (var brush = new SolidBrush(color))
+            using (var format = new StringFormat(StringFormat.GenericTypographic) { Alignment = alignment, Trimming = StringTrimming.EllipsisCharacter })
+                g.DrawString(text, font, brush, R(x, y, width, height), format);
+        }
+
+        // ---- Helpers -----------------------------------------------------------------
+
+        private int S(float v) => (int)Math.Round(v * _scale);
+        private RectangleF R(float x, float y, float w, float h) => new RectangleF(x * _scale, y * _scale, w * _scale, h * _scale);
+        private Font MakeFont(float size, FontStyle style) => new Font("Segoe UI", size * _scale, style, GraphicsUnit.Pixel);
+
+        private void SetUpButton(Button b, Rectangle bounds, Color back, Color fore)
+        {
+            b.Bounds = new Rectangle(S(bounds.X), S(bounds.Y), S(bounds.Width), S(bounds.Height));
+            b.FlatStyle = FlatStyle.Flat;
+            b.FlatAppearance.BorderSize = 0;
+            b.BackColor = back;
+            b.ForeColor = fore;
+            b.Font = _bold;
+            b.Cursor = Cursors.Hand;
+            Controls.Add(b);
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            base.Dispose(disposing);
+            if (disposing) foreach (var f in new[] { _title, _huge, _bold, _normal, _small }) f?.Dispose();
+        }
+    }
+}
