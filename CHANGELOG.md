@@ -4,6 +4,13 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [2.4.0] - 2026-12-27
+
+- **Optimize this PC** is no longer a second window: its button, at the top right, widens the main window to the right.
+  Click it again to close the panel.
+- No benchmark can start during a heat test, a limit search or a game recording: the button is greyed out meanwhile.
+- On small screens, the window is drawn a little smaller so that it still fits with the panel open.
+
 ## [2.3.0] - 2026-12-27
 
 - Updates work the same way as in the other BinaryRulez apps. When one is found, click the notification to install it.

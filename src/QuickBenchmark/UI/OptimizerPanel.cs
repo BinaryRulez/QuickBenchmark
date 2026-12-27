@@ -17,7 +17,11 @@ using QuickBenchmark.Tuning;
 
 namespace QuickBenchmark.UI
 {
-    internal sealed class OptimizerForm : Form
+    /// <summary>
+    /// "Optimize this PC": check-up, recorded games and processor limit. The right-hand side of the main window,
+    /// shown when its button widens the window.
+    /// </summary>
+    internal sealed class OptimizerPanel : UserControl
     {
         internal enum Tab
         {
@@ -40,23 +44,18 @@ namespace QuickBenchmark.UI
             }
         }
 
-        private const int W = 860;
-
-        private const int H = 650;
+        /// <summary>Width in pixels at 100 % scaling. The height is the one of the main window.</summary>
+        public const int W = 720;
 
         private const int Pad = 24;
 
         private const int Top0 = 156;
 
-        private const int TestsTop = 436;
+        private const int TestsTop = 446;
 
         private const int CurveTop = 300;
 
         private const int CurveHeight = 180;
-
-        private const int FindingHeight = 62;
-
-        private const int MaxFindings = 6;
 
         private static readonly Color Back = Color.FromArgb(24, 26, 33);
 
@@ -164,22 +163,22 @@ namespace QuickBenchmark.UI
 
         public bool Busy => _run != null;
 
+        /// <summary>A test starts or ends: no benchmark meanwhile.</summary>
+        public event Action BusyChanged;
+
         private IEnumerable<Finding> ToFix => _findings.Where((Finding f) => f.Level != Level.Good).Take(6);
 
-        public OptimizerForm(Settings settings, PowerTuner tuner, History history, Func<bool> benchmarkRunning, Action runBenchmark)
+        public OptimizerPanel(Settings settings, PowerTuner tuner, History history, Func<bool> benchmarkRunning, Action runBenchmark)
         {
             _settings = settings;
             _tuner = tuner;
             _history = history;
             _benchmarkRunning = benchmarkRunning;
             _runBenchmark = runBenchmark;
-            _scale = Math.Min(Dpi.Scale, (float)Screen.PrimaryScreen.WorkingArea.Height * 0.93f / 690f);
-            base.Icon = Program.AppIcon;
+            _scale = MainForm.FitScale();
             base.AutoScaleMode = AutoScaleMode.None;
-            base.ClientSize = new Size(S(860f), S(650f));
-            base.FormBorderStyle = FormBorderStyle.FixedSingle;
-            base.MaximizeBox = false;
-            base.StartPosition = FormStartPosition.CenterScreen;
+            base.Size = new Size(S(W), S(MainForm.H));
+            base.Visible = false;
             BackColor = Back;
             DoubleBuffered = true;
             _title = MakeFont(22f, FontStyle.Bold);
@@ -189,7 +188,7 @@ namespace QuickBenchmark.UI
             for (int i = 0; i < _tabs.Length; i++)
             {
                 Tab tab = (Tab)i;
-                SetUp(_tabs[i], new Rectangle(24 + i * 136, 76, 130, 34), Track, Fore, _bold, delegate
+                SetUp(_tabs[i], new Rectangle(24 + i * 136, 52, 130, 34), Track, Fore, _bold, delegate
                 {
                     Open(tab);
                 });
@@ -200,12 +199,12 @@ namespace QuickBenchmark.UI
             });
             SetUp(_record, new Rectangle(24, 156, 230, 42), Accent, Color.Black, _bold, WatchGame);
             SetUp(_apply, new Rectangle(390, 156, 110, 34), Accent, Color.Black, _bold, ApplyLimit);
-            SetUp(_restore, new Rectangle(656, 156, 180, 34), Track, Fore, _normal, RestoreOriginal);
+            SetUp(_restore, new Rectangle(520, 156, 176, 34), Track, Fore, _normal, RestoreOriginal);
             SetUp(_search, new Rectangle(24, 206, 230, 42), Track, Fore, _normal, RunSearch);
-            SetUp(_test, new Rectangle(636, 206, 200, 42), Track, Fore, _normal, RunHeatTest);
-            SetUp(_copy, new Rectangle(24, 600, 200, 34), Good, Color.Black, _normal, CopyReport);
-            SetUp(_open, new Rectangle(236, 600, 170, 34), Track, Fore, _normal, OpenReport);
-            SetUp(_again, new Rectangle(676, 600, 160, 34), Track, Fore, _normal, RunCheckup);
+            SetUp(_test, new Rectangle(516, 206, 180, 42), Track, Fore, _normal, RunHeatTest);
+            SetUp(_copy, new Rectangle(24, 626, 200, 34), Good, Color.Black, _normal, CopyReport);
+            SetUp(_open, new Rectangle(236, 626, 170, 34), Track, Fore, _normal, OpenReport);
+            SetUp(_again, new Rectangle(536, 626, 160, 34), Track, Fore, _normal, CheckAgain);
             _limit.Bounds = new Rectangle(S(200f), S(159f), S(180f), S(30f));
             _limit.Font = _normal;
             _limit.BackColor = Track;
@@ -231,30 +230,29 @@ namespace QuickBenchmark.UI
             UpdateButtons();
         }
 
-        public void BringUp()
+        /// <summary>When the panel opens, and whenever the window comes back to the front.</summary>
+        public void ShowUp()
         {
-            Show();
-            if (base.WindowState == FormWindowState.Minimized)
-            {
-                base.WindowState = FormWindowState.Normal;
-            }
-            Activate();
             UpdateButtons();
             RefreshCheckup();
         }
 
-        private void RefreshCheckup()
+        private void CheckAgain()
+        {
+            if (_benchmarkRunning())
+            {
+                Say(L.Say("Attends la fin du benchmark.", "Wait for the end of the benchmark."), Warning);
+                return;
+            }
+            RunCheckup();
+        }
+
+        public void RefreshCheckup()
         {
             if (base.Visible && _findings == null && !Busy && !_benchmarkRunning())
             {
                 RunCheckup();
             }
-        }
-
-        protected override void OnActivated(EventArgs e)
-        {
-            base.OnActivated(e);
-            RefreshCheckup();
         }
 
         public void ApplyTexts()
@@ -387,8 +385,10 @@ namespace QuickBenchmark.UI
                 Open(Tab.Settings);
                 return;
             case Remedy.Benchmark:
-                _findings = null;
                 _runBenchmark();
+                _findings = null;
+                Say(L.Say("Le bilan reprend après le benchmark.", "The check-up goes on after the benchmark."), Dim);
+                UpdateButtons();
                 return;
             case Remedy.Display:
                 text = "ms-settings:display";
@@ -611,6 +611,7 @@ namespace QuickBenchmark.UI
             {
                 Say(what + "…", Fore);
                 UpdateButtons();
+                BusyChanged?.Invoke();
                 try
                 {
                     if (game || (_settings.UseAdministrator && ElevatedSensors.Useful))
@@ -647,6 +648,7 @@ namespace QuickBenchmark.UI
             if (!base.IsDisposed)
             {
                 UpdateButtons();
+                BusyChanged?.Invoke();
             }
         }
 
@@ -818,7 +820,6 @@ namespace QuickBenchmark.UI
 
         private void UpdateButtons()
         {
-            Text = "QuickBenchmark – " + L.Say("Optimiser ce PC", "Optimize this PC");
             _tabs[0].Text = L.Say("Bilan", "Check-up");
             _tabs[1].Text = L.Say("Jeux", "Games");
             _tabs[2].Text = L.Say("Réglages", "Settings");
@@ -872,7 +873,7 @@ namespace QuickBenchmark.UI
                     string text = RemedyText(f.Remedy);
                     if (text != null)
                     {
-                        AddRowButton(text, 168 + num2 * 62, inactive: false, delegate
+                        AddRowButton(text, 172 + num2 * 68, inactive: false, delegate
                         {
                             Follow(f.Remedy);
                         });
@@ -890,18 +891,8 @@ namespace QuickBenchmark.UI
                 Text = text,
                 Enabled = !inactive
             };
-            SetUp(button, new Rectangle(740, y, 96, 30), inactive ? Track : Accent, Color.Black, _small, click);
+            SetUp(button, new Rectangle(588, y, 96, 30), inactive ? Track : Accent, Color.Black, _small, click);
             _rowButtons.Add(button);
-        }
-
-        protected override void OnFormClosing(FormClosingEventArgs e)
-        {
-            if (e.CloseReason == CloseReason.UserClosing)
-            {
-                e.Cancel = true;
-                Hide();
-            }
-            base.OnFormClosing(e);
         }
 
         protected override void OnPaint(PaintEventArgs e)
@@ -910,8 +901,16 @@ namespace QuickBenchmark.UI
             graphics.TextRenderingHint = TextRenderingHint.ClearTypeGridFit;
             graphics.SmoothingMode = SmoothingMode.AntiAlias;
             Write(graphics, L.Say("Optimiser ce PC", "Optimize this PC"), _title, Fore, 24f, 14f, 500f, 30f);
-            Write(graphics, HardwareInfo.Model + "  ·  " + HardwareInfo.Cpu, _small, Dim, 24f, 46f, 812f, 18f);
-            Write(graphics, _message, _bold, _messageColor, 24f, 122f, 812f, 24f);
+            using (SolidBrush line = new SolidBrush(Track))
+            {
+                graphics.FillRectangle(line, R(0f, 0f, 1f, MainForm.H));
+            }
+            // One or two lines, centred between the tabs and the content.
+            using (SolidBrush brush = new SolidBrush(_messageColor))
+            using (StringFormat format = new StringFormat(StringFormat.GenericTypographic) { LineAlignment = StringAlignment.Center, Trimming = StringTrimming.EllipsisCharacter })
+            {
+                graphics.DrawString(_message, _bold, brush, R(24f, 90f, 672f, 62f), format);
+            }
             if (Busy)
             {
                 PaintCurve(graphics);
@@ -941,15 +940,16 @@ namespace QuickBenchmark.UI
             {
                 using (SolidBrush brush = new SolidBrush(Color.FromArgb(31, 34, 43)))
                 {
-                    g.FillRectangle(brush, R(24f, num, 812f, 56f));
+                    g.FillRectangle(brush, R(24f, num, 672f, 62f));
                 }
                 using (SolidBrush brush2 = new SolidBrush((item.Level == Level.Bad) ? Red : Accent))
                 {
-                    g.FillRectangle(brush2, R(24f, num, 4f, 56f));
+                    g.FillRectangle(brush2, R(24f, num, 4f, 62f));
                 }
-                Write(g, item.Title, _bold, Fore, 40f, num + 3, 682f, 20f);
-                Write(g, item.Detail, _small, Dim, 40f, num + 23, 682f, 32f);
-                num += 62;
+                float width = RemedyText(item.Remedy) == null ? 640f : 536f;
+                Write(g, item.Title, _bold, Fore, 40f, num + 5, width, 20f);
+                Write(g, item.Detail, _small, Dim, 40f, num + 26, width, 34f);
+                num += 68;
             }
             int num2 = _findings.Count((Finding f) => f.Level != Level.Good) - 6;
             string text = string.Join(", ", from f in _findings
@@ -957,7 +957,7 @@ namespace QuickBenchmark.UI
                 select f.Title);
             if (text.Length > 0)
             {
-                Write(g, "✓  " + L.Say("Déjà bon : ", "Already good: ") + text + "." + ((num2 > 0) ? L.Say("  Et " + num2 + " autre(s) piste(s) dans le rapport.", "  And " + num2 + " more in the report.") : ""), _normal, Good, 24f, num + 6, 812f, 44f);
+                Write(g, "✓  " + L.Say("Déjà bon : ", "Already good: ") + text + "." + ((num2 > 0) ? L.Say("  Et " + num2 + " autre(s) piste(s) dans le rapport.", "  And " + num2 + " more in the report.") : ""), _normal, Good, 24f, num + 6, 672f, 44f);
             }
         }
 
@@ -965,25 +965,25 @@ namespace QuickBenchmark.UI
         {
             if (_games.Count == 0)
             {
-                Write(g, L.Say("1.  Clique sur « Enregistrer une partie » et réponds Oui à Windows.\n2.  Lance n'importe quel jeu en plein écran et joue au moins 5 minutes.\n3.  Ferme le jeu : les conseils s'affichent ici.\n\nWindows compte les images. Rien n'est ajouté ni changé dans le jeu.", "1.  Click “Record a game” and answer Yes to Windows.\n2.  Start any game full screen and play for at least 5 minutes.\n3.  Close the game: the advice shows up here.\n\nWindows counts the images. Nothing is added to the game or changed in it."), _normal, Dim, 24f, 216f, 812f, 160f);
+                Write(g, L.Say("1.  Clique sur « Enregistrer une partie » et réponds Oui à Windows.\n2.  Lance n'importe quel jeu en plein écran et joue au moins 5 minutes.\n3.  Ferme le jeu : les conseils s'affichent ici.\n\nWindows compte les images. Rien n'est ajouté ni changé dans le jeu.", "1.  Click “Record a game” and answer Yes to Windows.\n2.  Start any game full screen and play for at least 5 minutes.\n3.  Close the game: the advice shows up here.\n\nWindows counts the images. Nothing is added to the game or changed in it."), _normal, Dim, 24f, 216f, 672f, 160f);
                 return;
             }
             GameSession gameSession = _games[_games.Count - 1];
             string text = ((gameSession.CpuLimit == 0) ? L.Say("aucune", "none") : (gameSession.CpuLimit + " MHz"));
-            Write(g, gameSession.Game + "  ·  " + gameSession.Minutes.ToString("0") + " min  ·  " + L.Say("limite processeur : ", "processor limit: ") + text, _bold, Fore, 24f, 212f, 812f, 24f);
-            Write(g, Number(gameSession.Usual, " images/s") + L.Say("  (1 % lent : ", "  (1 % low: ") + Number(gameSession.Low, "") + ")   ·   " + L.Say("processeur ", "processor ") + Number(gameSession.CpuC, " °C") + ", max " + Number(gameSession.CpuMaxC, " °C") + "   ·   " + L.Say("carte graphique ", "graphics card ") + Number(gameSession.GpuC, " °C") + L.Say(", occupée à ", ", busy at ") + Number(gameSession.GpuLoad, " %"), _normal, Dim, 24f, 238f, 812f, 22f);
-            int num = 268;
+            Write(g, gameSession.Game + "  ·  " + gameSession.Minutes.ToString("0") + " min  ·  " + L.Say("limite processeur : ", "processor limit: ") + text, _bold, Fore, 24f, 212f, 672f, 24f);
+            Write(g, Number(gameSession.Usual, " images/s") + L.Say("  (1 % lent : ", "  (1 % low: ") + Number(gameSession.Low, "") + ")   ·   " + L.Say("processeur ", "processor ") + Number(gameSession.CpuC, " °C") + ", max " + Number(gameSession.CpuMaxC, " °C") + "   ·   " + L.Say("carte graphique ", "graphics card ") + Number(gameSession.GpuC, " °C") + L.Say(", occupée à ", ", busy at ") + Number(gameSession.GpuLoad, " %"), _normal, Dim, 24f, 236f, 672f, 40f);
+            int num = 282;
             foreach (string item in gameSession.Advice().Take(3))
             {
-                Write(g, "→  " + item, _normal, Accent, 24f, num, 812f, 40f);
+                Write(g, "→  " + item, _normal, Accent, 24f, num, 672f, 40f);
                 num += 43;
             }
             string text2 = gameSession.Compare(GameSession.Before(_games, gameSession));
             if (text2 != null)
             {
-                Write(g, text2, _normal, Blue, 24f, num, 812f, 40f);
+                Write(g, text2, _normal, Blue, 24f, num, 672f, 40f);
             }
-            float[] array = new float[7] { 0f, 230f, 325f, 455f, 550f, 635f, 730f };
+            float[] array = new float[7] { 0f, 190f, 284f, 394f, 470f, 540f, 616f };
             string[] array2 = new string[7]
             {
                 L.Say("Dernières parties", "Last games"),
@@ -996,7 +996,7 @@ namespace QuickBenchmark.UI
             };
             for (int i = 0; i < array2.Length; i++)
             {
-                Write(g, array2[i], _small, Dim, 24f + array[i], 446f, (i == 0) ? 224 : (i == 2) ? 126 : 92, 18f);
+                Write(g, array2[i], _small, Dim, 24f + array[i], 466f, (i + 1 < array.Length ? array[i + 1] : 672f) - array[i] - 6f, 18f);
             }
             int num2 = 1;
             foreach (GameSession item2 in Enumerable.Reverse(_games).Take(5))
@@ -1013,7 +1013,7 @@ namespace QuickBenchmark.UI
                 };
                 for (int j = 0; j < array3.Length; j++)
                 {
-                    Write(g, array3[j], _normal, Fore, 24f + array[j], 446 + 22 * num2, (j == 0) ? 224 : (j == 2) ? 126 : 92, 20f);
+                    Write(g, array3[j], _normal, Fore, 24f + array[j], 466 + 22 * num2, (j + 1 < array.Length ? array[j + 1] : 672f) - array[j] - 6f, 20f);
                 }
                 num2++;
             }
@@ -1033,18 +1033,18 @@ namespace QuickBenchmark.UI
             else
                 Write(g, L.Say("« Trouver la limite » met le processeur et la carte graphique à fond jusqu'à ce que le PC soit bien chaud, puis baisse la fréquence par pas de 0,1 GHz. Le test s'arrête dès que la température reste 5 secondes sous celle que tu as choisie.\n\nPC branché, jeux fermés. Tes réglages sont remis à la fin : rien n'est gardé sans ton clic.",
                     "“Find the limit” runs the processor and the graphics card at full load until the PC is hot, then lowers the frequency by 0.1 GHz at a time. The test stops once the temperature has stayed 5 seconds below the one you chose.\n\nPC plugged in, games closed. Your settings are put back at the end: nothing is kept without your click."),
-                    _normal, Dim, 24f, 278f, 812f, 140f);
+                    _normal, Dim, 24f, 278f, 672f, 140f);
             PaintTests(g);
         }
 
         private void PaintTests(Graphics g)
         {
             if (_tests.Tests.Count == 0) return;
-            float[] x = { 0f, 110f, 260f, 400f, 510f };
+            float[] x = { 0f, 96f, 236f, 336f, 440f };
             void Row(float y, Color color, params string[] cells)
             {
                 for (int i = 0; i < cells.Length; i++)
-                    Write(g, cells[i], color == Dim ? _small : _normal, color, 24f + x[i], y, (i + 1 < x.Length ? x[i + 1] : 812f) - x[i] - 6f, 20f);
+                    Write(g, cells[i], color == Dim ? _small : _normal, color, 24f + x[i], y, (i + 1 < x.Length ? x[i + 1] : 672f) - x[i] - 6f, 20f);
             }
             Row(TestsTop, Dim, L.Say("Derniers tests", "Last tests"), "Test", L.Say("Profil", "Profile"), L.Say("Limite en place", "Limit in place"), L.Say("Résultat", "Result"));
             int line = 0;
@@ -1056,7 +1056,7 @@ namespace QuickBenchmark.UI
         {
             using (SolidBrush brush = new SolidBrush(Color.FromArgb(31, 34, 43)))
             {
-                g.FillRectangle(brush, R(24f, 300f, 812f, 180f));
+                g.FillRectangle(brush, R(24f, 300f, 672f, 180f));
             }
             Line((HeatSample s) => s.Sensors.Cpu, 30.0, 105.0, Warning);
             Line((HeatSample s) => s.Sensors.Gpu, 30.0, 105.0, Good);
@@ -1066,11 +1066,11 @@ namespace QuickBenchmark.UI
             Write(g, L.Say("Fréquence du processeur", "Processor frequency"), _small, Blue, 286f, 486f, 200f, 18f);
             using (SolidBrush brush2 = new SolidBrush(Track))
             {
-                g.FillRectangle(brush2, R(24f, 290f, 812f, 6f));
+                g.FillRectangle(brush2, R(24f, 290f, 672f, 6f));
             }
             using (SolidBrush brush3 = new SolidBrush(Accent))
             {
-                g.FillRectangle(brush3, R(24f, 290f, (float)(812.0 * _fraction), 6f));
+                g.FillRectangle(brush3, R(24f, 290f, (float)(672.0 * _fraction), 6f));
             }
             void Line(Func<HeatSample, double?> value, double low, double high, Color color)
             {
@@ -1080,7 +1080,7 @@ namespace QuickBenchmark.UI
                         v = value(s)
                     })
                     where p.v.HasValue
-                    select new PointF((float)(24.0 + 812.0 * (double)p.i / (double)Math.Max(60, _curve.Count)) * _scale, (float)(300.0 + 180.0 * (1.0 - Math.Max(0.0, Math.Min(1.0, (p.v.Value - low) / (high - low))))) * _scale)).ToArray();
+                    select new PointF((float)(24.0 + 672.0 * (double)p.i / (double)Math.Max(60, _curve.Count)) * _scale, (float)(300.0 + 180.0 * (1.0 - Math.Max(0.0, Math.Min(1.0, (p.v.Value - low) / (high - low))))) * _scale)).ToArray();
                 if (array.Length < 2)
                 {
                     return;
@@ -1098,7 +1098,7 @@ namespace QuickBenchmark.UI
             {
                 for (int i = 0; i < cells.Length; i++)
                     Write(g, cells[i], color == Dim ? _small : _normal, i == 2 ? temperature : color, 24f + right[i] - 130f, y, 130f, 20f, StringAlignment.Far);
-                Write(g, note, _normal, Warning, 24f + 400f, y, 400f, 20f);
+                Write(g, note, _normal, Warning, 24f + 400f, y, 272f, 20f);
             }
             Row(268f, Dim, Dim, "", L.Say("Limite", "Limit"), L.Say("Fréquence réelle", "Real frequency"), L.Say("Température", "Temperature"));
             var steps = search.Steps.Take(1).Concat(search.Steps.Skip(Math.Max(1, search.Steps.Count - 5)));

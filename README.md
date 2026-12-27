@@ -137,6 +137,8 @@ memory, game updates and mods.
 
 ## Optimize this PC
 
+The **Optimize this PC →** button, at the top right, widens the window to the right with three tabs.
+
 - **Check-up** reads the state of the PC (drives, memory, screen, graphics driver, startup programs, heat) and
   says what to improve first. It changes nothing.
 - **Games** records a game you play full screen: images per second, slowdowns and temperatures, then advice.
