@@ -29,9 +29,15 @@ namespace QuickBenchmark.UI
             return s < 60 ? s + " s" : s / 60 + " min " + (s % 60).ToString("00") + " s";
         }
 
-        /// <summary>The profile in a history row; "?" marks one that is only guessed from Windows.</summary>
+        /// <summary>The profile in a history row, then the processor limit if there was one; "?" marks one that is only guessed from Windows.</summary>
         public static string HistoryProfile(BenchmarkResult r, Strings t) =>
-            !r.Profile.HasValue ? "–" : t.Profiles[r.Profile.Value] + (r.ProfileSource == ProfileSource.Windows ? " ?" : "");
+            (!r.Profile.HasValue ? "–" : t.Profiles[r.Profile.Value] + (r.ProfileSource == ProfileSource.Windows ? " ?" : ""))
+            + (r.CpuLimit > 0 ? " · " + Ghz(r.CpuLimit.Value, t) : "");
+
+        private static string Ghz(uint mhz, Strings t) => (mhz / 1000.0).ToString("0.0#", t.Culture) + " GHz";
+
+        /// <summary>"Processor limited to 3.4 GHz"; null without a limit.</summary>
+        public static string CpuLimit(BenchmarkResult r, Strings t) => r.CpuLimit > 0 ? t.Format(t.CpuLimitFormat, Ghz(r.CpuLimit.Value, t)) : null;
 
         /// <summary>
         /// How many times heat slowed the processor or the graphics card. "Yes" when it did but could not be counted;
@@ -121,6 +127,7 @@ namespace QuickBenchmark.UI
             if (r.Model != null) sb.AppendLine(r.Model);
             sb.AppendLine(r.Windows);
             if (r.IsLaptop) sb.AppendLine(Profile(r, t));
+            if (r.CpuLimit > 0) sb.AppendLine(CpuLimit(r, t));
             if (r.DurationSeconds.HasValue) sb.AppendLine(Duration(r, t));
             if (r.SoftwareGpu) sb.AppendLine(t.SoftwareGpu);
             if (r.OnBattery) sb.AppendLine(t.OnBattery);

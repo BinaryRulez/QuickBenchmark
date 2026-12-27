@@ -13,6 +13,7 @@ namespace QuickBenchmark.Core
         private const string KeyLastUpdateCheck = "LastUpdateCheck";
         private const string KeyNoAdministrator = "NoAdministrator";
         private const string KeyNickname = "Nickname";
+        private const string KeyLimitTemperature = "LimitTemperature";
         private const string KeyHallOfFameKey = "HallOfFameKey";
 
         private readonly string _path;
@@ -64,6 +65,13 @@ namespace QuickBenchmark.Core
         {
             get => _values.GetString(KeyNickname);
             set { _values[KeyNickname] = value; Save(); }
+        }
+
+        /// <summary>Temperature in degrees Celsius that "Find the limit" stays below; null = not chosen yet.</summary>
+        public double? LimitTemperature
+        {
+            get => _values.GetDouble(KeyLimitTemperature);
+            set { _values[KeyLimitTemperature] = value; Save(); }
         }
 
         /// <summary>Secret of this PC in the Hall of Fame; null until the user agreed to send a first result.</summary>

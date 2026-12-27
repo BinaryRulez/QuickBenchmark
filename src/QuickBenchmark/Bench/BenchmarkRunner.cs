@@ -6,6 +6,7 @@ using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
 using QuickBenchmark.Core;
+using QuickBenchmark.Tuning;
 
 namespace QuickBenchmark.Bench
 {
@@ -50,7 +51,8 @@ namespace QuickBenchmark.Bench
                 AdministratorRefused = refused,
             };
             elevated?.WaitForValues();
-            if (result.IsLaptop) result.Profile = elevated?.Profile ?? ProfileReader.Read(out result.ProfileSource);
+            result.Profile = ProfileReader.Read(elevated, out result.ProfileSource);
+            if (!result.OnBattery) result.CpuLimit = WindowsPowerPlan.CurrentLimit(); // the limit is only set for mains power
             var categories = (Category[])Enum.GetValues(typeof(Category));
             SetThreadExecutionState(0x80000001 /* CONTINUOUS | SYSTEM_REQUIRED */); // no sleep during the run
             var adapters = FindAdapters();

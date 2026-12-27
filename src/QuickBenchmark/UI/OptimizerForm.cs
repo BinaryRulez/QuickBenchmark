@@ -48,9 +48,7 @@ namespace QuickBenchmark.UI
 
         private const int Top0 = 156;
 
-        private const int RowsTop = 268;
-
-        private const int RowHeight = 44;
+        private const int TestsTop = 436;
 
         private const int CurveTop = 300;
 
@@ -113,9 +111,7 @@ namespace QuickBenchmark.UI
 
         private readonly Button _apply = new Button();
 
-        private readonly Button _optimize = new Button();
-
-        private readonly Button _stairs = new Button();
+        private readonly Button _search = new Button();
 
         private readonly Button _test = new Button();
 
@@ -131,6 +127,15 @@ namespace QuickBenchmark.UI
             FlatStyle = FlatStyle.Flat
         };
 
+        /// <summary>Temperature that the search stays below.</summary>
+        private readonly NumericUpDown _threshold = new NumericUpDown
+        {
+            Minimum = LimitSearch.MinThreshold,
+            Maximum = LimitSearch.MaxThreshold,
+            BorderStyle = BorderStyle.FixedSingle,
+            TextAlign = HorizontalAlignment.Center
+        };
+
         private readonly List<Button> _rowButtons = new List<Button>();
 
         private Tab _tab;
@@ -139,17 +144,13 @@ namespace QuickBenchmark.UI
 
         private bool _checking;
 
-        private List<Trial> _trials;
-
         private List<HeatResult> _heat;
 
         private HeatResult _game;
 
         private readonly List<GameSession> _games = GameSession.Load(AppInfo.GamesFile);
 
-        private List<Step> _steps;
-
-        private bool _showSteps;
+        private TestLog _tests = new TestLog(AppInfo.TestsFile);
 
         private readonly List<HeatSample> _curve = new List<HeatSample>();
 
@@ -200,9 +201,8 @@ namespace QuickBenchmark.UI
             SetUp(_record, new Rectangle(24, 156, 230, 42), Accent, Color.Black, _bold, WatchGame);
             SetUp(_apply, new Rectangle(390, 156, 110, 34), Accent, Color.Black, _bold, ApplyLimit);
             SetUp(_restore, new Rectangle(656, 156, 180, 34), Track, Fore, _normal, RestoreOriginal);
-            SetUp(_optimize, new Rectangle(24, 206, 230, 42), Track, Fore, _normal, RunTrials);
-            SetUp(_stairs, new Rectangle(264, 206, 230, 42), Track, Fore, _normal, RunStairs);
-            SetUp(_test, new Rectangle(504, 206, 200, 42), Track, Fore, _normal, RunHeatTest);
+            SetUp(_search, new Rectangle(24, 206, 230, 42), Track, Fore, _normal, RunSearch);
+            SetUp(_test, new Rectangle(636, 206, 200, 42), Track, Fore, _normal, RunHeatTest);
             SetUp(_copy, new Rectangle(24, 600, 200, 34), Good, Color.Black, _normal, CopyReport);
             SetUp(_open, new Rectangle(236, 600, 170, 34), Track, Fore, _normal, OpenReport);
             SetUp(_again, new Rectangle(676, 600, 160, 34), Track, Fore, _normal, RunCheckup);
@@ -211,6 +211,12 @@ namespace QuickBenchmark.UI
             _limit.BackColor = Track;
             _limit.ForeColor = Fore;
             base.Controls.Add(_limit);
+            _threshold.Font = _normal;
+            _threshold.Bounds = new Rectangle(S(400f), S(215f), S(62f), S(26f));
+            _threshold.BackColor = Track;
+            _threshold.ForeColor = Fore;
+            _threshold.Value = (decimal)Math.Max(LimitSearch.MinThreshold, Math.Min(LimitSearch.MaxThreshold, Math.Round(settings.LimitTemperature ?? LimitSearch.DefaultThreshold)));
+            base.Controls.Add(_threshold);
             try
             {
                 if (_tuner.EndTrials())
@@ -275,12 +281,10 @@ namespace QuickBenchmark.UI
             }
         }
 
-        internal void Preview(Tab tab, List<Finding> findings = null, List<Trial> trials = null, List<Step> steps = null, GameSession game = null)
+        internal void Preview(Tab tab, List<Finding> findings = null, TestLog tests = null, GameSession game = null)
         {
             _findings = findings ?? _findings;
-            _trials = trials ?? _trials;
-            _steps = steps ?? _steps;
-            _showSteps = steps != null;
+            _tests = tests ?? _tests;
             if (game != null)
             {
                 _games.Add(game);
@@ -433,50 +437,57 @@ namespace QuickBenchmark.UI
             }
         }
 
-        private async void RunTrials()
+        private async void RunSearch()
         {
-            await RunAsync(L.Say("Essais en cours", "Trials running"), game: false, async delegate(ElevatedSensors elevated, CancellationToken cancel)
+            double threshold = (double)_threshold.Value;
+            _settings.LimitTemperature = threshold;
+            await RunAsync(L.Say("Recherche de la limite", "Looking for the limit"), game: false, async delegate(ElevatedSensors elevated, CancellationToken cancel)
             {
-                List<Trial> trials = Optimizer.Candidates(_tuner.Original, HardwareInfo.BaseMhz, _tuner.HasBackup);
-                await Optimizer.RunAsync(_tuner, trials, elevated, delegate(Trial trial, double fraction, HeatSample sample)
+                var record = NewRecord(TestKind.LimitSearch, elevated);
+                record.Threshold = threshold;
+                var samples = new List<HeatSample>();
+                var search = await LimitSearch.RunAsync(_tuner, threshold, elevated, delegate(LimitSearch s, HeatSample sample)
                 {
-                    Report(trial?.Name ?? L.Say("Mise en température", "Warming up"), fraction, sample);
+                    samples.Add(sample);
+                    Report(s.Limit == 0 ? L.Say("Chauffe, tout à fond", "Heating up, full load") : L.Say("Limite ", "Limit ") + TestText.Ghz(s.Limit), s.Progress, sample);
                 }, SayWaiting, cancel);
-                _trials = trials;
-                _showSteps = false;
-                Trial trial2 = Optimizer.Recommend(trials);
-                Say((trial2 == null) ? (L.Say("Rien n'a été changé, aucun conseil : ", "Nothing was changed, no advice: ") + (Optimizer.Problem(trials) ?? L.Say("mesures incomplètes", "incomplete measurements")) + ".") : (trial2.Original ? L.Say("Tes réglages sont déjà les meilleurs. Rien n'a été changé.", "Your settings are already the best. Nothing was changed.") : L.Say("Conseillé : " + trial2.Name + ". Clique sur « Utiliser » pour l'activer.", "Recommended: " + trial2.Name + ". Click “Use” to turn it on.")), (trial2 == null) ? Warning : Good);
+                record.Read(samples);
+                record.Outcome = search.Outcome;
+                record.Found = search.Outcome == SearchOutcome.Found ? search.Limit : 0;
+                record.Steps = search.Steps.ToList();
+                _tests.Add(record);
+                bool good = search.Outcome == SearchOutcome.Found || search.Outcome == SearchOutcome.NotNeeded;
+                if (search.Outcome == SearchOutcome.Found) Choose(search.Limit);
+                Say(Advice(record), good ? Good : Warning);
             });
         }
 
-        private async void RunStairs()
+        private static string Advice(TestRecord r)
         {
-            await RunAsync(L.Say("Recherche de la meilleure limite", "Looking for the best limit"), game: false, async delegate(ElevatedSensors elevated, CancellationToken cancel)
+            string threshold = r.Threshold.ToString("0") + " °C";
+            switch (r.Outcome)
             {
-                _steps = await Staircase.RunAsync(_tuner, elevated, delegate(uint limit, double fraction, HeatSample sample)
-                {
-                    Report(L.Say("Limite " + limit + " MHz", "Limit " + limit + " MHz"), fraction, sample);
-                }, SayWaiting, cancel);
-                _showSteps = true;
-                uint? num = Staircase.Suggested(_steps);
-                if (num.HasValue)
-                {
-                    Choose(num.Value);
-                }
-                object text;
-                if (!num.HasValue)
-                {
-                    text = ((_steps.All((Step s) => s.Temperature.HasValue) && !Staircase.HotFrom(_steps, 85.0).HasValue) ? L.Say("Ton processeur ne dépasse jamais 85 °C : aucune limite nécessaire.", "Your processor never goes above 85 °C: no limit needed.") : (_steps.All((Step s) => s.Temperature.HasValue) ? L.Say("Même au plus bas, le processeur atteint 85 °C : le refroidissement a un problème.", "Even at the lowest step, the processor reaches 85 °C: the cooling has a problem.") : L.Say("Ce PC ne donne pas la température de son processeur : aucun conseil possible.", "This PC does not report its processor temperature: no advice possible.")));
-                }
-                else
-                {
-                    uint? num2 = num;
-                    string french = "Conseillé : " + num2 + " MHz, le plus rapide sous 85 °C. Clique sur « Appliquer ».";
-                    num2 = num;
-                    text = L.Say(french, "Recommended: " + num2 + " MHz, the fastest below 85 °C. Click “Apply”.");
-                }
-                Say((string)text, num.HasValue ? Good : Warning);
-            });
+                case SearchOutcome.Found:
+                    return L.Say("Trouvé : " + TestText.Ghz(r.Found) + " pour rester sous " + threshold + ". Clique sur « Appliquer ».",
+                        "Found: " + TestText.Ghz(r.Found) + " to stay below " + threshold + ". Click “Apply”.");
+                case SearchOutcome.NotNeeded:
+                    return L.Say("À fond, ton PC reste sous " + threshold + " : aucune limite nécessaire.", "At full load, your PC stays below " + threshold + ": no limit needed.");
+                case SearchOutcome.TooHot:
+                    return L.Say("Même au plus bas, le processeur dépasse " + threshold + ". Choisis une température plus haute.",
+                        "Even at the lowest step, the processor is above " + threshold + ". Choose a higher temperature.");
+                case SearchOutcome.Ignored:
+                    return L.Say("Ce processeur n'obéit pas à la limite de fréquence de Windows.", "This processor ignores the frequency limit of Windows.");
+                default:
+                    return L.Say("La température du processeur n'a pas été lue : aucun conseil possible.", "The processor temperature was not read: no advice possible.");
+            }
+        }
+
+        /// <summary>With the profile and the limit in place now, before the test changes anything.</summary>
+        private TestRecord NewRecord(TestKind kind, ElevatedSensors elevated)
+        {
+            var record = new TestRecord { Date = DateTime.Now, Kind = kind, CpuLimit = _tuner.Current.MaxMhz };
+            record.Profile = ProfileReader.Read(elevated, out record.ProfileSource);
+            return record;
         }
 
         private void SayWaiting()
@@ -488,6 +499,7 @@ namespace QuickBenchmark.UI
         {
             await RunAsync(L.Say("Test de chauffe", "Heat test"), game: false, async delegate(ElevatedSensors elevated, CancellationToken cancel)
             {
+                var record = NewRecord(TestKind.HeatTest, elevated);
                 _heat = await HeatTest.RunAsync(new Dictionary<HeatPhase, int>
                 {
                     [HeatPhase.Idle] = 60,
@@ -498,6 +510,8 @@ namespace QuickBenchmark.UI
                 {
                     Report(HeatReport.Name(phase), fraction, sample);
                 }, cancel);
+                record.Read(_heat.SelectMany(h => h.Samples).ToList());
+                _tests.Add(record);
                 Say(L.Say("Test terminé. Le détail est dans le rapport.", "Test finished. The details are in the report."), Good);
             });
         }
@@ -506,6 +520,7 @@ namespace QuickBenchmark.UI
         {
             await RunAsync(L.Say("Lance ton jeu, en plein écran", "Start your game, full screen"), game: true, async delegate(ElevatedSensors elevated, CancellationToken cancel)
             {
+                var profile = ProfileReader.Read(elevated, out var source);
                 GameFinder finder = new GameFinder();
                 _game = await HeatTest.WatchAsync(finder, elevated, delegate(HeatSample sample)
                 {
@@ -519,6 +534,8 @@ namespace QuickBenchmark.UI
                 else
                 {
                     GameSession gameSession = await Task.Run(() => Describe(finder.Name, _game));
+                    gameSession.Profile = profile;
+                    gameSession.ProfileSource = source;
                     if (gameSession.Minutes < 1.0)
                     {
                         _game = null;
@@ -705,7 +722,7 @@ namespace QuickBenchmark.UI
         private void FillLimits(uint current)
         {
             uint? num = (_limit.SelectedItem as LimitChoice)?.Mhz;
-            List<uint> list = (from v in new uint[2] { 0u, current }.Concat(Staircase.Limits(HardwareInfo.BaseMhz)).Distinct()
+            List<uint> list = (from v in new uint[2] { 0u, current }.Concat(LimitSearch.Limits(HardwareInfo.BaseMhz)).Distinct()
                 orderby v
                 select v).ToList();
             if ((from LimitChoice c in _limit.Items
@@ -742,12 +759,12 @@ namespace QuickBenchmark.UI
 
         private string Compose()
         {
-            return HeatReport.Compose(DateTime.Now, _tuner.Current, _tuner.HasBackup ? _tuner.Original : null, _heat, _trials, _game, _steps, _games, _findings);
+            return HeatReport.Compose(DateTime.Now, _tuner.Current, _tuner.HasBackup ? _tuner.Original : null, _heat, _tests.Tests, _game, _games, _findings);
         }
 
         private string FullReport()
         {
-            bool num = _heat != null || _trials != null || _game != null || _steps != null;
+            bool num = _heat != null || _game != null;
             string text = (File.Exists(AppInfo.ReportFile) ? File.ReadAllText(AppInfo.ReportFile) : null);
             if (num && text != null)
             {
@@ -817,28 +834,16 @@ namespace QuickBenchmark.UI
             _record.Text = L.Say("Enregistrer une partie", "Record a game");
             _apply.Text = L.Say("Appliquer", "Apply");
             _restore.Text = L.Say("Remettre comme avant", "Put everything back");
-            int num = Staircase.Minutes(HardwareInfo.BaseMhz);
-            _stairs.Text = L.Say("Trouver la limite (" + num + " min)", "Find the limit (" + num + " min)");
-            _optimize.Text = L.Say("Comparer 5 réglages (" + Optimizer.Minutes(6) + " min)", "Compare 5 settings (" + Optimizer.Minutes(6) + " min)");
+            _search.Text = L.Say("Trouver la limite (2 à 5 min)", "Find the limit (2 to 5 min)");
             _test.Text = L.Say("Test de chauffe (9 min)", "Heat test (9 min)");
             _copy.Text = L.Say("Copier pour Claude", "Copy for Claude");
             _open.Text = L.Say("Ouvrir le rapport", "Open the report");
             bool flag2 = _tab == Tab.Settings && !Busy;
             _stop.Visible = Busy;
             _record.Visible = _tab == Tab.Games && !Busy;
-            ComboBox limit = _limit;
-            Button apply = _apply;
-            Button optimize = _optimize;
-            Button stairs = _stairs;
-            bool flag4 = (_test.Visible = flag2);
-            bool flag6 = (stairs.Visible = flag4);
-            bool flag8 = (optimize.Visible = flag6);
-            bool visible = (apply.Visible = flag8);
-            limit.Visible = visible;
+            _limit.Visible = _apply.Visible = _search.Visible = _threshold.Visible = _test.Visible = flag2;
             _restore.Visible = flag2 && _tuner.HasBackup;
-            Button copy = _copy;
-            visible = (_open.Visible = !Busy);
-            copy.Visible = visible;
+            _copy.Visible = _open.Visible = !Busy;
             _again.Visible = _tab == Tab.Checkup && !Busy;
             _again.Enabled = !_checking;
             foreach (Button rowButton in _rowButtons)
@@ -858,18 +863,6 @@ namespace QuickBenchmark.UI
             if (powerSettings != null)
             {
                 FillLimits(powerSettings.MaxMhz);
-            }
-            if (flag2 && _trials != null && !_showSteps)
-            {
-                for (int j = 0; j < _trials.Count; j++)
-                {
-                    Trial trial = _trials[j];
-                    bool flag11 = trial.Settings.Equals(powerSettings);
-                    AddRowButton(flag11 ? L.Say("Actif", "Active") : L.Say("Utiliser", "Use"), 294 + j * 44, flag11, delegate
-                    {
-                        Use(trial.Settings, trial.Name);
-                    });
-                }
             }
             if (_tab == Tab.Checkup && !Busy && _findings != null)
             {
@@ -990,11 +983,12 @@ namespace QuickBenchmark.UI
             {
                 Write(g, text2, _normal, Blue, 24f, num, 812f, 40f);
             }
-            float[] array = new float[6] { 0f, 330f, 430f, 530f, 640f, 740f };
-            string[] array2 = new string[6]
+            float[] array = new float[7] { 0f, 230f, 325f, 455f, 550f, 635f, 730f };
+            string[] array2 = new string[7]
             {
                 L.Say("Dernières parties", "Last games"),
                 "Date",
+                L.Say("Profil", "Profile"),
                 "Images/s",
                 L.Say("1 % lent", "1 % low"),
                 L.Say("Max proc.", "Max proc."),
@@ -1002,23 +996,24 @@ namespace QuickBenchmark.UI
             };
             for (int i = 0; i < array2.Length; i++)
             {
-                Write(g, array2[i], _small, Dim, 24f + array[i], 446f, (i == 0) ? 320 : 95, 18f);
+                Write(g, array2[i], _small, Dim, 24f + array[i], 446f, (i == 0) ? 224 : (i == 2) ? 126 : 92, 18f);
             }
             int num2 = 1;
             foreach (GameSession item2 in Enumerable.Reverse(_games).Take(5))
             {
-                string[] array3 = new string[6]
+                string[] array3 = new string[7]
                 {
                     item2.Game,
                     item2.Date.ToString("dd/MM HH:mm"),
+                    TestText.Profile(item2.Profile, item2.ProfileSource),
                     Number(item2.Usual, ""),
                     Number(item2.Low, ""),
                     Number(item2.CpuMaxC, " °C"),
-                    (item2.CpuLimit == 0) ? "–" : item2.CpuLimit.ToString()
+                    TestText.Limit(item2.CpuLimit)
                 };
                 for (int j = 0; j < array3.Length; j++)
                 {
-                    Write(g, array3[j], _normal, Fore, 24f + array[j], 446 + 22 * num2, (j == 0) ? 320 : 95, 20f);
+                    Write(g, array3[j], _normal, Fore, 24f + array[j], 446 + 22 * num2, (j == 0) ? 224 : (j == 2) ? 126 : 92, 20f);
                 }
                 num2++;
             }
@@ -1031,18 +1026,30 @@ namespace QuickBenchmark.UI
         private void PaintSettings(Graphics g)
         {
             Write(g, L.Say("Limite du processeur", "Processor limit"), _bold, Fore, 24f, 163f, 170f, 22f);
-            if (_showSteps)
-            {
-                PaintSteps(g);
-            }
-            else if (_trials != null)
-            {
-                PaintTrials(g);
-            }
+            Write(g, L.Say("pour rester sous", "to stay below"), _normal, Fore, 268f, 218f, 128f, 20f, StringAlignment.Far);
+            Write(g, "°C", _normal, Fore, 468f, 218f, 30f, 20f);
+            var search = _tests.Tests.FirstOrDefault(t => t.Kind == TestKind.LimitSearch);
+            if (search != null) PaintSteps(g, search);
             else
+                Write(g, L.Say("« Trouver la limite » met le processeur et la carte graphique à fond jusqu'à ce que le PC soit bien chaud, puis baisse la fréquence par pas de 0,1 GHz. Le test s'arrête dès que la température reste 5 secondes sous celle que tu as choisie.\n\nPC branché, jeux fermés. Tes réglages sont remis à la fin : rien n'est gardé sans ton clic.",
+                    "“Find the limit” runs the processor and the graphics card at full load until the PC is hot, then lowers the frequency by 0.1 GHz at a time. The test stops once the temperature has stayed 5 seconds below the one you chose.\n\nPC plugged in, games closed. Your settings are put back at the end: nothing is kept without your click."),
+                    _normal, Dim, 24f, 278f, 812f, 140f);
+            PaintTests(g);
+        }
+
+        private void PaintTests(Graphics g)
+        {
+            if (_tests.Tests.Count == 0) return;
+            float[] x = { 0f, 110f, 260f, 400f, 510f };
+            void Row(float y, Color color, params string[] cells)
             {
-                Write(g, L.Say("« Trouver la limite » monte la fréquence pas à pas et te conseille la plus rapide sous 85 °C.\n\n« Comparer 5 réglages » les essaie avec la carte graphique, comme en jeu.\n\nPC branché, jeux fermés. Tes réglages sont remis à la fin : rien n'est gardé sans ton clic. Aucun pilote n'est installé.", "“Find the limit” raises the frequency step by step and recommends the fastest one below 85 °C.\n\n“Compare 5 settings” tries them with the graphics card at work, as in a game.\n\nPC plugged in, games closed. Your settings are put back at the end: nothing is kept without your click. No driver is installed."), _normal, Dim, 24f, 278f, 812f, 180f);
+                for (int i = 0; i < cells.Length; i++)
+                    Write(g, cells[i], color == Dim ? _small : _normal, color, 24f + x[i], y, (i + 1 < x.Length ? x[i + 1] : 812f) - x[i] - 6f, 20f);
             }
+            Row(TestsTop, Dim, L.Say("Derniers tests", "Last tests"), "Test", L.Say("Profil", "Profile"), L.Say("Limite en place", "Limit in place"), L.Say("Résultat", "Result"));
+            int line = 0;
+            foreach (var t in _tests.Tests.Take(6))
+                Row(TestsTop + 22 + 22 * line++, Fore, t.Date.ToString("dd/MM HH:mm"), TestText.Name(t), TestText.Profile(t.Profile, t.ProfileSource), TestText.Limit(t.CpuLimit), TestText.Result(t));
         }
 
         private void PaintCurve(Graphics g)
@@ -1083,114 +1090,22 @@ namespace QuickBenchmark.UI
             }
         }
 
-        private void PaintSteps(Graphics g)
+        /// <summary>The heating without a limit, then the last limits of a search.</summary>
+        private void PaintSteps(Graphics g, TestRecord search)
         {
-            string[] array = new string[4]
+            float[] right = { 100f, 250f, 380f };
+            void Row(float y, Color color, Color temperature, string note, params string[] cells)
             {
-                L.Say("Limite", "Limit"),
-                L.Say("Fréquence réelle", "Real frequency"),
-                L.Say("Température", "Temperature"),
-                ""
-            };
-            float[] array2 = new float[4] { 100f, 250f, 380f, 640f };
-            for (int i = 0; i < array.Length; i++)
-            {
-                Write(g, array[i], _small, Dim, 24f + array2[i] - 130f, 268f, 130f, 18f, StringAlignment.Far);
+                for (int i = 0; i < cells.Length; i++)
+                    Write(g, cells[i], color == Dim ? _small : _normal, i == 2 ? temperature : color, 24f + right[i] - 130f, y, 130f, 20f, StringAlignment.Far);
+                Write(g, note, _normal, Warning, 24f + 400f, y, 400f, 20f);
             }
-            for (int j = 0; j < _steps.Count; j++)
-            {
-                Step step = _steps[j];
-                Color color = ((step.Temperature >= 90.0) ? Color.FromArgb(240, 105, 95) : ((step.Temperature >= 80.0) ? Accent : Good));
-                string[] array3 = new string[4]
-                {
-                    Ghz(step.Limit),
-                    Ghz(step.Mhz),
-                    step.Temperature.HasValue ? (step.Temperature.Value.ToString("0") + " °C") : "–",
-                    (step.Reached == false) ? L.Say("bridé, n'atteint pas la limite", "held back, below the limit") : ""
-                };
-                for (int k = 0; k < array3.Length; k++)
-                {
-                    Write(g, array3[k], _normal, k switch
-                    {
-                        3 => Dim, 
-                        2 => color, 
-                        _ => Fore, 
-                    }, 24f + array2[k] - (float)((k == 3) ? 250 : 130), 290 + j * 21, (k == 3) ? 250 : 130, 20f, StringAlignment.Far);
-                }
-            }
-            static string Ghz(double? mhz)
-            {
-                if (!mhz.HasValue)
-                {
-                    return "–";
-                }
-                return (mhz.Value / 1000.0).ToString("0.0", L.T.Culture) + " GHz";
-            }
-        }
-
-        private void PaintTrials(Graphics g)
-        {
-            float[] array = new float[5] { 290f, 390f, 490f, 590f, 690f };
-            string[] array2 = new string[5]
-            {
-                L.Say("Processeur", "Processor"),
-                L.Say("Fréquence", "Frequency"),
-                L.Say("Vitesse", "Speed"),
-                L.Say("Graphique", "Graphics"),
-                L.Say("Vit. graph.", "Gr. speed")
-            };
-            for (int i = 0; i < array2.Length; i++)
-            {
-                Write(g, array2[i], _small, Dim, 24f + array[i] - 100f, 268f, 100f, 18f, StringAlignment.Far);
-            }
-            Trial trial = _trials[0];
-            Trial trial2 = Optimizer.Recommend(_trials);
-            for (int j = 0; j < _trials.Count; j++)
-            {
-                Trial trial3 = _trials[j];
-                float num = 292 + j * 44;
-                using (SolidBrush brush = new SolidBrush(Track))
-                {
-                    g.FillRectangle(brush, R(24f, num - 1f, 812f, 1f));
-                }
-                Write(g, trial3.Name, _normal, (trial3 == trial2) ? Good : Fore, 24f, num + 4f, 210f, 20f);
-                if (trial3 == trial2)
-                {
-                    Write(g, L.Say("conseillé", "recommended"), _small, Good, 24f, num + 22f, 200f, 18f);
-                }
-                if (trial3.Result != null)
-                {
-                    double? num2 = trial3.Result.WarmMean((HeatSample s) => s.CpuMhz);
-                    string[] array3 = new string[5]
-                    {
-                        Degrees(trial3.Temperature),
-                        num2.HasValue ? ((num2.Value / 1000.0).ToString("0.0", L.T.Culture) + " GHz") : "–",
-                        Change(trial3.CpuWork, trial.CpuWork),
-                        Degrees(trial3.Result.WarmMean((HeatSample s) => s.Sensors.Gpu)),
-                        Change(trial3.GpuWork, trial.GpuWork)
-                    };
-                    for (int k = 0; k < array3.Length; k++)
-                    {
-                        Write(g, array3[k], _normal, Fore, 24f + array[k] - 100f, num + 10f, 100f, 20f, StringAlignment.Far);
-                    }
-                }
-            }
-            static string Change(double? v, double? from)
-            {
-                if (!(v > 0.0) || !(from > 0.0))
-                {
-                    return "–";
-                }
-                return (100.0 * (v.Value / from.Value - 1.0)).ToString("+0;-0;0") + " %";
-            }
-            static string Degrees(double? v)
-            {
-                if (!v.HasValue)
-                {
-                    return "–";
-                }
-                return v.Value.ToString("0") + " °C";
-            }
+            Row(268f, Dim, Dim, "", L.Say("Limite", "Limit"), L.Say("Fréquence réelle", "Real frequency"), L.Say("Température", "Temperature"));
+            var steps = search.Steps.Take(1).Concat(search.Steps.Skip(Math.Max(1, search.Steps.Count - 5)));
+            int line = 0;
+            foreach (var s in steps)
+                Row(290f + 22f * line++, Fore, s.Temperature < search.Threshold ? Good : Red, s.Throttled ? L.Say("bridé par la chaleur", "held back by heat") : "",
+                    s.Limit == 0 ? L.Say("aucune", "none") : TestText.Ghz(s.Limit), TestText.Ghz(s.Mhz), s.Temperature.HasValue ? s.Temperature.Value.ToString("0") + " °C" : "–");
         }
 
         private void Write(Graphics g, string text, Font font, Color color, float x, float y, float width, float height, StringAlignment alignment = StringAlignment.Near)

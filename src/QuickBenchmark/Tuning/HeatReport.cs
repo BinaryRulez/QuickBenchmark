@@ -19,6 +19,7 @@ namespace QuickBenchmark.Tuning
             [HeatPhase.Cpu] = L.Say("Processeur seul", "Processor alone"),
             [HeatPhase.Gpu] = L.Say("Carte graphique seule", "Graphics card alone"),
             [HeatPhase.Both] = L.Say("Les deux ensemble", "Both together"),
+            [HeatPhase.Full] = L.Say("Tout à fond", "Everything at full load"),
             [HeatPhase.Game] = L.Say("Partie suivie", "Recorded game")
         };
 
@@ -27,7 +28,7 @@ namespace QuickBenchmark.Tuning
             return Phases[phase];
         }
 
-        public static string Compose(DateTime date, PowerSettings current, PowerSettings original, IReadOnlyList<HeatResult> test, IReadOnlyList<Trial> trials, HeatResult game = null, IReadOnlyList<Step> steps = null, IReadOnlyList<GameSession> games = null, IReadOnlyList<Finding> findings = null)
+        public static string Compose(DateTime date, PowerSettings current, PowerSettings original, IReadOnlyList<HeatResult> test, IReadOnlyList<TestRecord> tests = null, HeatResult game = null, IReadOnlyList<GameSession> games = null, IReadOnlyList<Finding> findings = null)
         {
             StringBuilder stringBuilder = new StringBuilder();
             stringBuilder.AppendLine(L.Say("# Rapport QuickBenchmark", "# QuickBenchmark report")).AppendLine();
@@ -58,13 +59,9 @@ namespace QuickBenchmark.Tuning
             {
                 AddTest(stringBuilder, L.Say("Test de chauffe", "Heat test"), test);
             }
-            if (steps != null)
+            if (tests != null && tests.Count > 0)
             {
-                AddSteps(stringBuilder, steps);
-            }
-            if (trials != null)
-            {
-                AddTrials(stringBuilder, trials);
+                AddTests(stringBuilder, tests);
             }
             stringBuilder.AppendLine(L.Say("« – » : non mesuré. Les moyennes portent sur la seconde moitié de chaque phase, PC chaud.", "“–”: not measured. The averages cover the second half of each phase, once the PC is warm."));
             return stringBuilder.ToString();
@@ -85,11 +82,11 @@ namespace QuickBenchmark.Tuning
         {
             sb.AppendLine(L.Say("## Parties enregistrées", "## Recorded games")).AppendLine();
             sb.AppendLine(L.Say("Seulement quand le jeu est à l'écran, menus compris. « 1 % lent » : 99 % des images vont au moins à cette vitesse.", "Only while the game is on screen, menus included. “1 % low”: 99 % of the images come at least this fast.")).AppendLine();
-            sb.AppendLine(L.Say("| Date | Limite CPU MHz | Minutes | Images/s | 1 % lent | CPU °C moy. | CPU °C max | CPU MHz | GPU °C | GPU occupé % | GPU W | Jeu | Images figées > 0,1 s | Pire image ms |", "| Date | CPU limit MHz | Minutes | Images/s | 1 % low | CPU °C mean | CPU °C max | CPU MHz | GPU °C | GPU busy % | GPU W | Game | Freezes > 0.1 s | Worst image ms |"));
-            sb.AppendLine("|---|---|---|---|---|---|---|---|---|---|---|---|---|---|");
+            sb.AppendLine(L.Say("| Date | Limite CPU MHz | Minutes | Images/s | 1 % lent | CPU °C moy. | CPU °C max | CPU MHz | GPU °C | GPU occupé % | GPU W | Jeu | Images figées > 0,1 s | Pire image ms | Profil |", "| Date | CPU limit MHz | Minutes | Images/s | 1 % low | CPU °C mean | CPU °C max | CPU MHz | GPU °C | GPU busy % | GPU W | Game | Freezes > 0.1 s | Worst image ms | Profile |"));
+            sb.AppendLine("|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|");
             foreach (GameSession game in games)
             {
-                sb.AppendLine("| " + string.Join(" | ", game.Date.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture), (game.CpuLimit == 0) ? L.Say("aucune", "none") : game.CpuLimit.ToString(CultureInfo.InvariantCulture), Text(game.Minutes), Text(game.Fps), Text(game.Low), Text(game.CpuC), Text(game.CpuMaxC), Text(game.CpuMhz), Text(game.GpuC), Text(game.GpuLoad), Text(game.GpuWatts), game.Game, game.Freezes.ToString(CultureInfo.InvariantCulture), Text(game.WorstMs)) + " |");
+                sb.AppendLine("| " + string.Join(" | ", game.Date.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture), (game.CpuLimit == 0) ? L.Say("aucune", "none") : game.CpuLimit.ToString(CultureInfo.InvariantCulture), Text(game.Minutes), Text(game.Fps), Text(game.Low), Text(game.CpuC), Text(game.CpuMaxC), Text(game.CpuMhz), Text(game.GpuC), Text(game.GpuLoad), Text(game.GpuWatts), game.Game, game.Freezes.ToString(CultureInfo.InvariantCulture), Text(game.WorstMs), TestText.Profile(game.Profile, game.ProfileSource)) + " |");
             }
             GameSession gameSession = games[games.Count - 1];
             sb.AppendLine().AppendLine(L.Say("### Conseils après la dernière partie", "### Advice after the last game")).AppendLine();
@@ -155,44 +152,24 @@ namespace QuickBenchmark.Tuning
             sb.AppendLine("```").AppendLine();
         }
 
-        private static void AddSteps(StringBuilder sb, IReadOnlyList<Step> steps)
+        private static void AddTests(StringBuilder sb, IReadOnlyList<TestRecord> tests)
         {
-            sb.AppendLine(L.Say("## Paliers de fréquence, processeur à fond", "## Frequency steps, processor at full load")).AppendLine();
-            sb.AppendLine(L.Say("| Limite MHz | MHz réels | CPU °C | Ventil. CPU | Travail CPU/s | Limite atteinte | Perturbé |", "| Limit MHz | Real MHz | CPU °C | CPU fan | CPU work/s | Limit reached | Disturbed |")).AppendLine("|---|---|---|---|---|---|---|");
-            foreach (Step step in steps)
-            {
-                sb.AppendLine("| " + string.Join(" | ", step.Limit.ToString(CultureInfo.InvariantCulture), Text(step.Mhz), Text(step.Temperature), Text(step.Result.WarmMean((HeatSample x) => x.Sensors.CpuFan)), Text(step.Result.WarmMean((HeatSample x) => x.CpuWork)), (!step.Reached.HasValue) ? "–" : (step.Reached.Value ? L.Say("oui", "yes") : L.Say("non", "no")), step.Result.Disturbed ? L.Say("oui", "yes") : L.Say("non", "no")) + " |");
-            }
+            sb.AppendLine(L.Say("## Derniers tests", "## Last tests")).AppendLine();
+            sb.AppendLine(L.Say("| Date | Test | Profil | Limite CPU en place | Durée s | CPU °C max | GPU °C max | Bridage par la chaleur s | Résultat |",
+                "| Date | Test | Profile | CPU limit in place | Duration s | CPU °C max | GPU °C max | Held back by heat s | Result |"));
+            sb.AppendLine("|---|---|---|---|---|---|---|---|---|");
+            foreach (var t in tests.Take(20))
+                sb.AppendLine("| " + string.Join(" | ", t.Date.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture), TestText.Name(t), TestText.Profile(t.Profile, t.ProfileSource),
+                    TestText.Limit(t.CpuLimit), Text(t.Seconds), Text(t.MaxCpu), Text(t.MaxGpu), Text(t.ThrottledSeconds), TestText.Result(t)) + " |");
             sb.AppendLine();
-            int[] array = new int[3] { 80, 85, 90 };
-            for (int i = 0; i < array.Length; i++)
-            {
-                int num = array[i];
-                string text = num.ToString();
-                string text2 = L.Say(" °C ou plus à partir de : ", " °C or more from: ");
-                uint? num2 = Staircase.HotFrom(steps, num);
-                sb.AppendLine("- " + text + text2 + (num2.HasValue ? (num2.GetValueOrDefault() + " MHz") : L.Say("jamais", "never")));
-            }
+            var search = tests.FirstOrDefault(t => t.Kind == TestKind.LimitSearch);
+            if (search == null) return;
+            sb.AppendLine(L.Say("### Dernière recherche de limite, processeur et carte graphique à fond", "### Last limit search, processor and graphics card at full load")).AppendLine();
+            sb.AppendLine(L.Say("| Limite MHz | MHz réels | CPU °C | Bridé par la chaleur | Durée s |", "| Limit MHz | Real MHz | CPU °C | Held back by heat | Duration s |")).AppendLine("|---|---|---|---|---|");
+            foreach (var s in search.Steps)
+                sb.AppendLine("| " + string.Join(" | ", s.Limit == 0 ? L.Say("aucune", "none") : s.Limit.ToString(CultureInfo.InvariantCulture), Text(s.Mhz), Text(s.Temperature),
+                    s.Throttled ? L.Say("oui", "yes") : L.Say("non", "no"), Text(s.Seconds)) + " |");
             sb.AppendLine();
-        }
-
-        private static void AddTrials(StringBuilder sb, IReadOnlyList<Trial> trials)
-        {
-            sb.AppendLine(L.Say("## Comparaison des réglages, processeur et carte graphique ensemble", "## Settings compared, processor and graphics card together")).AppendLine();
-            Header(sb, L.Say("Réglage", "Setting"));
-            foreach (Trial item in trials.Where((Trial t) => t.Result != null))
-            {
-                Row(sb, item.Name + " (" + item.Settings?.ToString() + ")", item.Result);
-            }
-            Trial trial = Optimizer.Recommend(trials);
-            sb.AppendLine().AppendLine(L.Say("Conseillé : ", "Recommended: ") + ((trial == null) ? (L.Say("impossible à dire, ", "cannot say, ") + (Optimizer.Problem(trials) ?? L.Say("mesures incomplètes", "incomplete measurements"))) : trial.Name)).AppendLine();
-            sb.AppendLine(L.Say("Au repos avant chaque essai (dernières secondes) :", "At rest before each trial (last seconds):")).AppendLine();
-            foreach (Trial item2 in trials.Where((Trial t) => t.Idle != null))
-            {
-                sb.AppendLine("- " + item2.Name + " : " + Text(item2.Idle.WarmMean((HeatSample s) => s.Sensors.Cpu)) + " °C, " + Text(item2.Idle.WarmMean((HeatSample s) => s.CpuMhz)) + " MHz");
-            }
-            sb.AppendLine();
-            AddSamples(sb, trials.Where((Trial t) => t.Result != null).Select((Trial t, int i) => new KeyValuePair<string, HeatResult>(L.Say("essai", "trial") + (i + 1), t.Result)));
         }
 
         private static void Header(StringBuilder sb, string first)

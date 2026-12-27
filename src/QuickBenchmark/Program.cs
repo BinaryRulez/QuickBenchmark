@@ -10,7 +10,6 @@ using QuickBenchmark.Bench;
 using QuickBenchmark.Core;
 using QuickBenchmark.Games;
 using QuickBenchmark.Setup;
-using QuickBenchmark.Tuning;
 using QuickBenchmark.UI;
 
 namespace QuickBenchmark
@@ -18,7 +17,7 @@ namespace QuickBenchmark
     /// <summary>Command-line options. Without options, the exe installs itself unless it is the installed copy.</summary>
     internal sealed class Options
     {
-        public bool Install, Uninstall, Quiet, Update, Installed, Updated, Trials, GameSensors;
+        public bool Install, Uninstall, Quiet, Update, Installed, Updated, GameSensors;
         public string SelfTestDir, SensorPipe, FramesOf;
 
         public static Options Parse(string[] args)
@@ -37,7 +36,6 @@ namespace QuickBenchmark
                     case "sensors": o.SensorPipe = i + 1 < args.Length ? args[++i] : ""; break;
                     case "game-sensors": o.GameSensors = true; o.SensorPipe = i + 1 < args.Length ? args[++i] : ""; break;
                     case "frames": o.FramesOf = i + 1 < args.Length ? args[++i] : ""; break;
-                    case "trials": o.Trials = true; break;
                     case "self-test": o.SelfTestDir = i + 1 < args.Length ? args[++i] : "."; break;
                 }
             }
@@ -48,29 +46,6 @@ namespace QuickBenchmark
     internal static class Program
     {
         public static Icon AppIcon { get; private set; }
-
-        private static int RunTrials(Settings settings)
-        {
-            if (HardwareInfo.OnBattery)
-            {
-                throw new InvalidOperationException("On battery");
-            }
-            PowerTuner powerTuner = new PowerTuner(new WindowsPowerPlan(), AppInfo.PowerBackupFile);
-            powerTuner.EndTrials();
-            List<Trial> trials = Optimizer.Candidates(powerTuner.Original, HardwareInfo.BaseMhz, powerTuner.HasBackup);
-            bool refused;
-            using (ElevatedSensors elevatedSensors = ((settings.UseAdministrator && ElevatedSensors.Useful) ? BenchmarkRunner.StartElevated(out refused) : null))
-            {
-                elevatedSensors?.WaitForValues();
-                Optimizer.RunAsync(powerTuner, trials, elevatedSensors, delegate
-                {
-                }, delegate
-                {
-                }, CancellationToken.None).GetAwaiter().GetResult();
-            }
-            HeatReport.Save(AppInfo.ReportFile, HeatReport.Compose(DateTime.Now, powerTuner.Current, powerTuner.HasBackup ? powerTuner.Original : null, null, trials));
-            return 0;
-        }
 
         private static int CountFrames(string process)
         {
@@ -119,8 +94,6 @@ namespace QuickBenchmark
                 if (options.Uninstall) return Installer.Uninstall(options.Quiet);
                 if (options.Install || !AppInfo.IsRunningInstalledCopy)
                     return Installer.Install(options.Quiet, launch: true, isUpdate: options.Update);
-
-                if (options.Trials) return RunTrials(settings);
 
                 using (var mutex = new Mutex(true, AppInfo.MutexName, out bool createdNew))
                 {

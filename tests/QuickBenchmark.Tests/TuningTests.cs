@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using QuickBenchmark.Bench;
+using QuickBenchmark.Core;
 using QuickBenchmark.Games;
 using QuickBenchmark.Tuning;
 using Xunit;
@@ -73,19 +74,92 @@ namespace QuickBenchmark.Tests
             Assert.Equal(_original.With(min: 20), _plan.Plans[Second]);
         }
 
-        [Fact]
-        public void The_suggested_limit_is_the_last_one_below_85_degrees()
+        /// <summary>A PC whose processor settles at a temperature that depends on its frequency, with some inertia.</summary>
+        private static LimitSearch Simulate(double threshold, double degreesPerGhz, double ambient, Func<uint, double> frequency = null, bool sensor = true)
         {
-            var steps = new[] { 70.0, 80, 86, 92 }.Select((celsius, i) => new Step { Limit = 2000u + 200 * (uint)i, Result = Hot(celsius) }).ToList();
-            Assert.Equal(2200u, Staircase.Suggested(steps));
-            Assert.Null(Staircase.Suggested(steps.Take(2).ToList()));
+            var search = new LimitSearch(threshold, 3600);
+            double celsius = 50;
+            for (int second = 1; second < 1000 && search.Outcome == SearchOutcome.Running; second++)
+            {
+                double mhz = frequency?.Invoke(search.Limit) ?? (search.Limit == 0 ? 4850 : Math.Min(4850, search.Limit));
+                celsius += (Math.Min(100, ambient + degreesPerGhz * mhz / 1000) - celsius) * 0.4;
+                search.Add(new HeatSample { Seconds = second, CpuMhz = mhz, Sensors = new SensorReading { Cpu = sensor ? celsius : (double?)null } });
+            }
+            return search;
         }
 
-        private static HeatResult Hot(double celsius)
+        [Theory]
+        [InlineData(95)]
+        [InlineData(85)]
+        [InlineData(84)]
+        [InlineData(75)]
+        public void The_search_finds_the_highest_frequency_below_the_threshold(double threshold)
         {
-            var result = new HeatResult();
-            for (int i = 0; i < 6; i++) result.Samples.Add(new HeatSample { Sensors = new SensorReading { Cpu = celsius } });
-            return result;
+            // 40 °C + 13 °C per GHz.
+            var search = Simulate(threshold, 13, 40);
+            Assert.Equal(SearchOutcome.Found, search.Outcome);
+            double exact = (threshold - 40) / 13 * 1000;
+            Assert.InRange(search.Limit, exact - 200, exact + 1);
+            Assert.InRange(search.Steps.Sum(s => s.Seconds), 30, 300);
+        }
+
+        [Fact]
+        public void The_search_heats_without_a_limit_then_goes_down_by_100_MHz()
+        {
+            var search = Simulate(85, 13, 40);
+            Assert.Equal(0u, search.Steps[0].Limit);
+            Assert.True(search.Steps[0].Throttled);
+            Assert.True(search.Steps[0].Seconds >= 30);
+            Assert.Equal(4800u, search.Steps[1].Limit);
+            for (int i = 2; i < search.Steps.Count; i++) Assert.Equal(100u, search.Steps[i - 1].Limit - search.Steps[i].Limit);
+            Assert.False(search.Steps.Last().Throttled);
+        }
+
+        [Fact]
+        public void The_search_says_why_there_is_no_limit()
+        {
+            Assert.Equal(SearchOutcome.NotNeeded, Simulate(85, 5, 40).Outcome);
+            Assert.Equal(SearchOutcome.TooHot, Simulate(60, 5, 70).Outcome);
+            Assert.Equal(SearchOutcome.NoTemperature, Simulate(85, 13, 40, sensor: false).Outcome);
+            Assert.Equal(SearchOutcome.Ignored, Simulate(85, 13, 40, limit => 4850).Outcome);
+        }
+
+        [Fact]
+        public void Limits_go_by_100_MHz()
+        {
+            var limits = LimitSearch.Limits(3600);
+            Assert.Contains(3400u, limits);
+            Assert.All(limits.Zip(limits.Skip(1), (a, b) => b - a), step => Assert.Equal(100u, step));
+        }
+
+        [Fact]
+        public void Tests_remember_the_profile_and_the_limit()
+        {
+            string path = Path.Combine(_dir, "tests.json");
+            new TestLog(path).Add(new TestRecord
+            {
+                Date = new DateTime(2026, 12, 27, 20, 0, 0), Profile = PerformanceProfile.Full, ProfileSource = ProfileSource.Manufacturer, CpuLimit = 3400,
+                Threshold = 83, Outcome = SearchOutcome.Found, Found = 3900, MaxCpu = 100, Steps = { new Step { Limit = 3900, Mhz = 3890, Temperature = 82.4 } },
+            });
+            var read = new TestLog(path).Tests.Single();
+            Assert.Equal(PerformanceProfile.Full, read.Profile);
+            Assert.Equal(ProfileSource.Manufacturer, read.ProfileSource);
+            Assert.Equal(3400u, read.CpuLimit);
+            Assert.Equal(SearchOutcome.Found, read.Outcome);
+            Assert.Equal(3900u, read.Found);
+            Assert.Equal(83, read.Threshold);
+            Assert.Null(read.MaxGpu);
+            Assert.Equal(82.4, read.Steps.Single().Temperature);
+        }
+
+        [Fact]
+        public void A_run_remembers_the_limit_and_is_only_compared_with_the_same_one()
+        {
+            var limited = BenchmarkResult.FromJson(Json.ParseObject(Json.Serialize(new BenchmarkResult { AppVersion = "2.2.0", CpuLimit = 3400 }.ToJson())));
+            Assert.Equal(3400u, limited.CpuLimit);
+            var free = new BenchmarkResult { AppVersion = "2.2.0", CpuLimit = 0 };
+            Assert.False(limited.IsComparableTo(free));
+            Assert.True(free.IsComparableTo(new BenchmarkResult { AppVersion = "2.1.0" })); // made before the limit was recorded
         }
 
         [Fact]
@@ -106,10 +180,12 @@ namespace QuickBenchmark.Tests
         {
             var samples = Enumerable.Range(0, 180).Select(i => new HeatSample { Seconds = i, OnScreen = true, FrameTimes = Enumerable.Repeat(10.0, 100).ToList() });
             var game = GameSession.From(samples, 3000, null, new DateTime(2026, 12, 27, 18, 0, 0));
+            game.Profile = PerformanceProfile.Eco;
             var read = GameSession.Parse(GameSession.Compose(new[] { game })).Single();
             Assert.Equal(100, read.Fps.Value, 3);
             Assert.Equal(3, read.Minutes);
             Assert.Equal(3000u, read.CpuLimit);
+            Assert.Equal(PerformanceProfile.Eco, read.Profile);
             Assert.NotEmpty(read.Advice());
         }
     }
