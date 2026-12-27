@@ -51,7 +51,7 @@ namespace QuickBenchmark.UI
             // Never taller than the screen, whatever the Windows scaling.
             _scale = Math.Min(Dpi.Scale, Screen.PrimaryScreen.WorkingArea.Height * 0.93f / (H + 40));
 
-            Text = "Quick Benchmark";
+            Text = "QuickBenchmark";
             Icon = Program.AppIcon;
             AutoScaleMode = AutoScaleMode.None;
             ClientSize = new Size(S(W), S(H));
@@ -261,7 +261,7 @@ namespace QuickBenchmark.UI
             g.TextRenderingHint = TextRenderingHint.ClearTypeGridFit;
 
             BoltIcon.Paint(g, R(Pad, 18, 32, 32), _progress.HasValue);
-            Write(g, "Quick Benchmark", _title, Fore, Pad + 42, 12, 400, 26);
+            Write(g, "QuickBenchmark", _title, Fore, Pad + 42, 12, 400, 26);
             if (_shown != null) Write(g, ResultText.Hardware(_shown, t), _small, Dim, Pad + 42, 38, W - 2 * Pad - 42, 18);
 
             if (_progress.HasValue) PaintProgress(g, t, _progress.Value);

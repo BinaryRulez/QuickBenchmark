@@ -1,4 +1,4 @@
-# Quick Benchmark
+# QuickBenchmark
 
 [![Build](https://github.com/BinaryRulez/QuickBenchmark/actions/workflows/build.yml/badge.svg)](https://github.com/BinaryRulez/QuickBenchmark/actions/workflows/build.yml)
 [![Latest release](https://img.shields.io/github/v/release/BinaryRulez/QuickBenchmark)](https://github.com/BinaryRulez/QuickBenchmark/releases/latest)
@@ -13,7 +13,7 @@ graphics card, memory and disk.
 
 ## Use
 
-Quick Benchmark lives in the notification area as a **lightning bolt**.
+QuickBenchmark lives in the notification area as a **lightning bolt**.
 
 - **Left click** opens the window: overall score, one score per category, raw measurements, history.
 - **Right click** opens the menu: run a quick benchmark, game estimates, language (English or French), check for
@@ -50,7 +50,7 @@ figures on their box.
 
 ## Temperatures and throttling
 
-During a run, Quick Benchmark reads the temperatures twice a second and keeps the highest ones. It also
+During a run, QuickBenchmark reads the temperatures twice a second and keeps the highest ones. It also
 repeats the first all-cores test and the first graphics test at the end, and compares the speeds.
 
 - **Thermal throttling** is reported when Windows or the NVIDIA driver says that heat is limiting the
@@ -91,7 +91,7 @@ the one in use: eco, standard, full power or custom.
 | Lenovo (Legion, LOQ) | Read from the firmware, with administrator rights (see below) |
 | Others | Guessed from the Windows power mode, which can differ from the manufacturer's: check it, and click the profile to correct it |
 
-Quick Benchmark never changes the profile. For a slower profile, it estimates what a faster one would bring:
+QuickBenchmark never changes the profile. For a slower profile, it estimates what a faster one would bring:
 
 | Change | Processor, all cores | Graphics card |
 |---|---|---|

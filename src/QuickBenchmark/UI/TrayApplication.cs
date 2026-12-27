@@ -203,7 +203,7 @@ namespace QuickBenchmark.UI
             catch (Exception ex) { Log.Error("Could not open " + AppInfo.RepoUrl, ex); }
         }
 
-        private void Notify(string text, ToolTipIcon icon) => _tray.ShowBalloonTip(5000, "Quick Benchmark", text, icon);
+        private void Notify(string text, ToolTipIcon icon) => _tray.ShowBalloonTip(5000, "QuickBenchmark", text, icon);
 
         // ---- Updates -----------------------------------------------------------
 
