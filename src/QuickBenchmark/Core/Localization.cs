@@ -35,6 +35,7 @@ namespace QuickBenchmark.Core
         /// <summary>{0} = percentage.</summary>
         public string ThrottlingSlowdownFormat;
         public string ThrottlingEffect;
+        public string HistoryProfile, HistoryDuration, HistoryThrottling, HistoryOverall, Yes;
         // Several graphics chips: {0} = name
         public string TestIntegrated, TestOtherGpuFormat, IntegratedGpuFormat, OtherGpusFormat, IntegratedRun, GainIntegratedNote;
         // Performance profiles: {0} = profile
@@ -74,6 +75,11 @@ namespace QuickBenchmark.Core
             ThrottlingTimesFormat = "{0} times, {1:0} s in all",
             ThrottlingSlowdownFormat = "{0:0} % slower at the end",
             ThrottlingEffect = "This lowers the scores.",
+            HistoryProfile = "Profile",
+            HistoryDuration = "Duration",
+            HistoryThrottling = "Throttling",
+            HistoryOverall = "Overall",
+            Yes = "yes",
             TestIntegrated = "Test the integrated graphics",
             TestOtherGpuFormat = "Test {0}",
             IntegratedGpuFormat = "{0} (integrated)",
@@ -207,6 +213,11 @@ namespace QuickBenchmark.Core
             ThrottlingTimesFormat = "{0} fois, {1:0} s au total",
             ThrottlingSlowdownFormat = "ralenti de {0:0} % en fin de test",
             ThrottlingEffect = "Cela réduit les scores.",
+            HistoryProfile = "Profil",
+            HistoryDuration = "Durée",
+            HistoryThrottling = "Throttling",
+            HistoryOverall = "Global",
+            Yes = "oui",
             TestIntegrated = "Tester le chipset intégré",
             TestOtherGpuFormat = "Tester {0}",
             IntegratedGpuFormat = "{0} (intégré)",

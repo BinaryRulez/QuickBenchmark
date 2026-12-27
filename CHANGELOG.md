@@ -4,6 +4,14 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [1.5.0] - 2026-12-27
+
+- History: performance profile, duration and number of thermal throttlings of each run.
+- Graphics test: the three tests now take turns, so that power swings on laptops affect them equally.
+- Score references and game estimates corrected with runs of the same laptop in its three profiles: the
+  first adjustment was based on a slower run than believed. Graphics and all-cores scores are lower, also
+  for past runs, and so are the game estimates in the slower profiles.
+
 ## [1.4.0] - 2026-12-27
 
 - Game estimates follow the performance profile: choose eco, standard or full power in the Games tab.

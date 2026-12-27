@@ -95,16 +95,17 @@ Quick Benchmark never changes the profile. For a slower profile, it estimates wh
 
 | Change | Processor, all cores | Graphics card |
 |---|---|---|
-| Standard to full power | about +8 % (0 to +15 %) | about +8 % (0 to +25 %) |
+| Standard to full power | about +8 % (0 to +15 %) | about +8 % (0 to +55 %) |
 | Eco to standard | about +5 % (0 to +20 %) | about +45 % (+20 to +60 %) |
-| Eco to full power | about +13 % (+5 to +25 %) | about +57 % (+20 to +80 %) |
+| Eco to full power | about +13 % (0 to +25 %) | about +57 % (+20 to +90 %) |
 
 These are typical values from a few published tests of gaming laptops
 ([Zephyrus G14](https://www.notebookcheck.net/One-of-the-best-compact-gaming-laptops-gets-a-brighter-OLED-Asus-ROG-Zephyrus-G14-2026-Review.1321952.0.html),
 [Strix G17](https://www.notebookcheck.net/Asus-ROG-Strix-G17-G713PI-Gaming-laptop-impresses-in-the-test-with-the-new-Ryzen-9.701633.0.html),
 [Legion Pro 5 RTX 4070](https://www.notebookcheck.net/Ryzen-7-7745HX-performance-debut-Lenovo-Legion-Pro-5-16-Gen-8-laptop-review.717942.0.html),
 [Legion Pro 5 RTX 4050](https://www.notebookcheck.net/Lenovo-Legion-Pro-5-16ARX8-review-Gaming-laptop-with-RTX-4050-in-great-form.737696.0.html),
-[Zephyrus G16](https://techonramen.com/best-armoury-crate-settings/)), and laptops differ a lot.
+[Zephyrus G16](https://techonramen.com/best-armoury-crate-settings/)); the ranges also include
+our own runs of a Legion Pro 5 with an RTX 4070. Laptops differ a lot.
 Run the benchmark once in each profile to get the real difference on yours. There is no estimate for a
 custom profile, on battery or on a desktop PC.
 

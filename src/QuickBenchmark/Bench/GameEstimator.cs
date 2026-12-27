@@ -30,13 +30,13 @@ namespace QuickBenchmark.Bench
         /// <summary>From the lightest to the heaviest.</summary>
         public static readonly IReadOnlyList<GameProfile> Games = new[]
         {
-            new GameProfile { Name = "League of Legends", CpuFps = 350, GpuMedium = 2600, GpuMaximum = 2000, PixelsMedium = 0.65, PixelsMaximum = 0.65 },
-            new GameProfile { Name = "Minecraft (Java)", CpuFps = 353, GpuMedium = 1200, GpuMaximum = 900, PixelsMedium = 0.7, PixelsMaximum = 0.7 },
-            new GameProfile { Name = "Counter-Strike 2", CpuFps = 220, GpuMedium = 194, GpuMaximum = 130, PixelsMedium = 0.74, PixelsMaximum = 0.74 },
-            new GameProfile { Name = "GTA V", CpuFps = 155, GpuMedium = 250, GpuMaximum = 113, PixelsMedium = 0.75, PixelsMaximum = 0.75 },
-            new GameProfile { Name = "The Witcher 3", CpuFps = 400, GpuMedium = 220, GpuMaximum = 102, PixelsMedium = 0.88, PixelsMaximum = 0.8 },
-            new GameProfile { Name = "Red Dead Redemption 2", CpuFps = 150, GpuMedium = 125, GpuMaximum = 53, PixelsMedium = 0.6, PixelsMaximum = 0.45 },
-            new GameProfile { Name = "Cyberpunk 2077", CpuFps = 115, GpuMedium = 100, GpuMaximum = 70, PixelsMedium = 0.9, PixelsMaximum = 0.9 },
+            new GameProfile { Name = "League of Legends", CpuFps = 320, GpuMedium = 2200, GpuMaximum = 1700, PixelsMedium = 0.65, PixelsMaximum = 0.65 },
+            new GameProfile { Name = "Minecraft (Java)", CpuFps = 320, GpuMedium = 1020, GpuMaximum = 760, PixelsMedium = 0.7, PixelsMaximum = 0.7 },
+            new GameProfile { Name = "Counter-Strike 2", CpuFps = 199, GpuMedium = 165, GpuMaximum = 110, PixelsMedium = 0.74, PixelsMaximum = 0.74 },
+            new GameProfile { Name = "GTA V", CpuFps = 140, GpuMedium = 212, GpuMaximum = 96, PixelsMedium = 0.75, PixelsMaximum = 0.75 },
+            new GameProfile { Name = "The Witcher 3", CpuFps = 360, GpuMedium = 187, GpuMaximum = 86, PixelsMedium = 0.88, PixelsMaximum = 0.8 },
+            new GameProfile { Name = "Red Dead Redemption 2", CpuFps = 136, GpuMedium = 106, GpuMaximum = 45, PixelsMedium = 0.6, PixelsMaximum = 0.45 },
+            new GameProfile { Name = "Cyberpunk 2077", CpuFps = 104, GpuMedium = 85, GpuMaximum = 59, PixelsMedium = 0.9, PixelsMaximum = 0.9 },
         };
 
         /// <summary>Null when a score is missing or when there is no real graphics card.</summary>

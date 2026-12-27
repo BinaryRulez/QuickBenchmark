@@ -59,6 +59,29 @@ namespace QuickBenchmark.Tests
         }
 
         [Fact]
+        public void HistoryShowsProfileDurationAndThrottling()
+        {
+            var r = new BenchmarkResult
+            {
+                DurationSeconds = 65, Profile = PerformanceProfile.Eco, ProfileSource = ProfileSource.Windows,
+                CpuThermal = new ThermalResult { ThermalLimit = true, Episodes = 2 },
+                GpuThermal = new ThermalResult { ThermalLimit = true, Episodes = 1 },
+            };
+            Assert.Equal("3", ResultText.ThrottlingCount(r, Strings.En, out bool throttled));
+            Assert.True(throttled);
+            Assert.Equal("1 min 05 s", ResultText.ShortDuration(r));
+            Assert.Equal("Eco ?", ResultText.HistoryProfile(r, Strings.En));
+
+            r.CpuThermal = new ThermalResult();
+            r.GpuThermal = new ThermalResult { MaxTemperature = 88, Slowdown = 0.2 };
+            Assert.Equal("yes", ResultText.ThrottlingCount(r, Strings.En, out _));
+            r.GpuThermal = new ThermalResult();
+            Assert.Equal("0", ResultText.ThrottlingCount(r, Strings.En, out throttled));
+            Assert.False(throttled);
+            Assert.Equal("–", ResultText.ThrottlingCount(new BenchmarkResult(), Strings.En, out _));
+        }
+
+        [Fact]
         public void KeepsTheHighestTemperature()
         {
             var r = new ThermalResult();

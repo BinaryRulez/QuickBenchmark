@@ -17,7 +17,7 @@ namespace QuickBenchmark.UI
     internal sealed class MainForm : Form
     {
         // Layout in pixels at 100 % scaling.
-        private const int W = 760, H = 676, Pad = 24;
+        private const int W = 860, H = 676, Pad = 24;
         private const int RowsTop = 238, RowHeight = 58, HistoryTop = RowsTop + 5 * RowHeight + 8, HistoryRow = 22, HistoryRows = 4;
 
         private static readonly Color Back = Color.FromArgb(24, 26, 33), Track = Color.FromArgb(46, 50, 62), Fore = Color.FromArgb(240, 242, 247),
@@ -357,24 +357,32 @@ namespace QuickBenchmark.UI
         {
             if (_history.Runs.Count == 0) return;
             var categories = (Category[])Enum.GetValues(typeof(Category));
-            const float dateWidth = 170;
-            float column = (W - 2 * Pad - dateWidth) / (categories.Length + 1);
-            void Row(float y, string first, IEnumerable<string> cells, Font font, Color color)
+            // Date, profile, duration and throttling, then one column per score.
+            var widths = new[] { 168f, 92f, 74f, 78f }.Concat(Enumerable.Repeat((W - 2 * Pad - 412f) / (categories.Length + 1), categories.Length + 1)).ToArray();
+            void Row(float y, string[] cells, Color color, Color throttling)
             {
-                Write(g, first, font, color, Pad, y, dateWidth, 18);
-                float x = Pad + dateWidth;
-                foreach (string cell in cells) { Write(g, cell, font, color, x, y, column, 18, StringAlignment.Far); x += column; }
+                float x = Pad;
+                for (int i = 0; i < cells.Length; i++)
+                {
+                    Write(g, cells[i], _small, i == 3 ? throttling : color, x, y, widths[i], 18, i < 2 ? StringAlignment.Near : StringAlignment.Far);
+                    x += widths[i];
+                }
             }
 
-            Row(HistoryTop, t.HistoryTitle, new[] { t.Overall }.Concat(categories.Select(c => t.ShortCategories[c])), _small, Dim);
+            Row(HistoryTop, new[] { t.HistoryTitle, t.HistoryProfile, t.HistoryDuration, t.HistoryThrottling, t.HistoryOverall }
+                .Concat(categories.Select(c => t.ShortCategories[c])).ToArray(), Dim, Dim);
             int line = 0;
             foreach (var r in _history.Runs.Skip(_firstHistoryRow).Take(HistoryRows))
             {
                 float y = HistoryTop + 24 + line++ * HistoryRow;
                 if (r == _shown)
                     using (var brush = new SolidBrush(Selected)) g.FillRectangle(brush, R(Pad - 8, y - 2, W - 2 * Pad + 16, HistoryRow));
-                Row(y, r.Date.LocalDateTime.ToString(t.DateFormat, t.Culture) + (r.IntegratedGpu ? " · " + t.IntegratedRun : ""),
-                    new[] { r.Overall }.Concat(categories.Select(c => r[c]?.Score)).Select(s => ResultText.Score(s, t)), _small, Fore);
+                Row(y, new[]
+                    {
+                        r.Date.LocalDateTime.ToString(t.DateFormat, t.Culture) + (r.IntegratedGpu ? " · " + t.IntegratedRun : ""),
+                        ResultText.HistoryProfile(r, t), ResultText.ShortDuration(r) ?? "–", ResultText.ThrottlingCount(r, t, out bool throttled),
+                    }.Concat(new[] { r.Overall }.Concat(categories.Select(c => r[c]?.Score)).Select(s => ResultText.Score(s, t))).ToArray(),
+                    Fore, throttled ? Warning : Fore);
             }
         }
 
