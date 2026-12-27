@@ -56,6 +56,8 @@ namespace QuickBenchmark.Bench
         /// <summary>Performance profile during the run; null when unknown.</summary>
         public PerformanceProfile? Profile;
         public ProfileSource ProfileSource;
+        /// <summary>Number of the run in the Hall of Fame; null when it was not sent.</summary>
+        public long? HallOfFameId;
         public readonly List<CategoryResult> Categories = new List<CategoryResult>();
 
         public CategoryResult this[Category c] => Categories.FirstOrDefault(x => x.Category == c);
@@ -67,6 +69,9 @@ namespace QuickBenchmark.Bench
         /// turns, which can give very different speeds on a laptop.
         /// </summary>
         public bool IsComparableTo(BenchmarkResult other) => GraphicsTakeTurns == other.GraphicsTakeTurns;
+
+        /// <summary>Measured in the same way as today.</summary>
+        public bool IsFullyComparable => GraphicsTakeTurns;
 
         private bool GraphicsTakeTurns => Version.TryParse(AppVersion, out var v) && v >= new Version(1, 5);
 
@@ -100,6 +105,7 @@ namespace QuickBenchmark.Bench
                 ["IsLaptop"] = IsLaptop,
                 ["Profile"] = Profile?.ToString(),
                 ["ProfileSource"] = ProfileSource.ToString(),
+                ["HallOfFameId"] = HallOfFameId,
                 ["Overall"] = Overall,
                 ["Categories"] = categories,
             };
@@ -125,6 +131,7 @@ namespace QuickBenchmark.Bench
                 GpuThermal = ThermalResult.FromJson(o.GetObject("GpuThermal")),
                 Model = o.GetString("Model"),
                 IsLaptop = o.GetBool("IsLaptop"),
+                HallOfFameId = (long?)o.GetDouble("HallOfFameId"),
             };
             if (Enum.TryParse(o.GetString("Profile"), out PerformanceProfile profile)) r.Profile = profile;
             if (Enum.TryParse(o.GetString("ProfileSource"), out ProfileSource source)) r.ProfileSource = source;
