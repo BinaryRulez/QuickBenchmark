@@ -8,6 +8,7 @@ using System.Threading;
 using System.Windows.Forms;
 using Microsoft.Win32;
 using QuickBenchmark.Core;
+using QuickBenchmark.Tuning;
 
 namespace QuickBenchmark.Setup
 {
@@ -40,6 +41,18 @@ namespace QuickBenchmark.Setup
             return 0;
         }
 
+        /// <summary>The backup is about to be deleted with the data folder: without this, a processor limit would stay for good.</summary>
+        private static void RestorePowerSettings()
+        {
+            try
+            {
+                var tuner = new PowerTuner(new WindowsPowerPlan(), AppInfo.PowerBackupFile);
+                tuner.EndTrials();
+                tuner.Restore();
+            }
+            catch (Exception ex) { Log.Error("Could not restore the power settings", ex); }
+        }
+
         public static int Uninstall(bool quiet)
         {
             if (!quiet && MessageBox.Show(L.T.UninstallConfirm, AppInfo.Name, MessageBoxButtons.YesNo, MessageBoxIcon.Question)
@@ -47,6 +60,7 @@ namespace QuickBenchmark.Setup
                 return 0;
 
             StopRunningInstances();
+            RestorePowerSettings();
             Autostart.Disable();
             Directory.SetCurrentDirectory(Path.GetTempPath()); // never hold our own folder open
             try { Registry.CurrentUser.DeleteSubKeyTree(UninstallKeyPath, false); }

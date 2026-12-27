@@ -4,6 +4,17 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [2.1.0] - 2026-12-27
+
+- New window, **Optimize this PC** (button and menu), with three tabs:
+  - **Check-up**: drives, memory, screen, graphics driver, startup programs, heat, with what to improve first.
+  - **Games**: records a game you play (images per second, slowdowns, temperatures), then gives advice.
+    Windows asks for administrator rights. Nothing is added to the game.
+  - **Settings**: a frequency limit for the processor against heat, found step by step, and a comparison of
+    five settings. Nothing is kept without a click, and the original settings can be put back.
+- Acer gaming laptops: processor temperature and fan speeds, with administrator rights.
+- Uninstalling puts the original processor settings back.
+
 ## [1.6.0] - 2026-12-27
 
 - **Hall of Fame**: a button sends the result on screen to a public ranking, https://quickbenchmark.pages.dev.

@@ -16,7 +16,7 @@ graphics card, memory and disk.
 QuickBenchmark lives in the notification area as a **flexed arm**.
 
 - **Left click** opens the window: overall score, one score per category, raw measurements, history.
-- **Right click** opens the menu: run a quick benchmark, game estimates, language (English or French), check for
+- **Right click** opens the menu: run a quick benchmark, game estimates, optimize this PC, language (English or French), check for
   updates, quit.
 
 Close games and heavy apps before a run, and plug a laptop in. The arm turns orange during the run.
@@ -70,6 +70,7 @@ Temperatures are read without a driver:
   administrator. Windows asks for permission at each run. A second copy of the app then reads the
   temperature and the performance profile for the time of the run; the app itself never gets those rights.
   If you refuse, the run goes on without them, and the menu can turn the question back on.
+- **Processor, Acer gaming laptops**: from the manufacturer's sensor, in the same way as Lenovo.
 - **Processor, other PCs**: from the motherboard's ACPI sensor or the integrated graphics. It is
   approximate, and many PCs do not report it at all.
 
@@ -134,6 +135,21 @@ memory, game updates and mods.
 | Red Dead Redemption 2 | [Notebookcheck](https://www.notebookcheck.net/Red-Dead-Redemption-2-Notebook-and-PC-Benchmarks.446993.0.html), [KitGuru](https://kitguru.net/components/graphic-cards/dominic-moass/pny-rtx-3060-xlr8-gaming-review/15) |
 | Cyberpunk 2077 | [Notebookcheck](https://notebookcheck.net/GeForce-RTX-4070-4060-4050-Laptop-Analysis-Nvidia-s-new-Mainstream-Laptop-GPUs-in-Review.696414.0.html) |
 
+## Optimize this PC
+
+- **Check-up** reads the state of the PC (drives, memory, screen, graphics driver, startup programs, heat) and
+  says what to improve first. It changes nothing.
+- **Games** records a game you play full screen: images per second, slowdowns and temperatures, then advice.
+  Windows itself counts the images, which takes administrator rights: it asks at each recording. Nothing is
+  added to the game or changed in it.
+- **Settings** limits the processor frequency to lower the heat. *Find the limit* raises the frequency step by
+  step and recommends the fastest one below 85 °C; *Compare 5 settings* tries them with the graphics card at work.
+
+The settings are those of the active Windows power plan, for mains power. They change during a trial and are put
+back at the end. A setting you apply stays after a restart, until **Put everything back** or the uninstallation.
+
+The report is written to `Documents\QuickBenchmark\rapport-pc.md` and stays on the PC.
+
 ## Hall of Fame
 
 **Send to Hall of Fame** publishes the result on screen in the ranking at
@@ -178,6 +194,8 @@ If Windows hides the icon, pin it from *Settings › Personalization › Taskbar
 | `%LOCALAPPDATA%\Programs\QuickBenchmark\` | The exe |
 | `%LOCALAPPDATA%\QuickBenchmark\config.json` | Settings |
 | `%LOCALAPPDATA%\QuickBenchmark\results.json` | The last 100 runs |
+| `%LOCALAPPDATA%\QuickBenchmark\games.json` | The recorded games |
+| `%LOCALAPPDATA%\QuickBenchmark\power-backup.json` | The original processor settings, while others are applied |
 | `%LOCALAPPDATA%\QuickBenchmark\error.log` | Error log |
 
 ## Build from source

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Imaging;
 using System.IO;
@@ -7,7 +8,10 @@ using System.Text;
 using System.Threading;
 using System.Windows.Forms;
 using QuickBenchmark.Bench;
+using QuickBenchmark.Checkup;
 using QuickBenchmark.Core;
+using QuickBenchmark.Games;
+using QuickBenchmark.Tuning;
 using QuickBenchmark.UI;
 
 namespace QuickBenchmark.Setup
@@ -48,6 +52,8 @@ namespace QuickBenchmark.Setup
             });
             Check("elevated sensors", () =>
             {
+                int Copies() => System.Diagnostics.Process.GetProcessesByName("QuickBenchmark").Length;
+                int before = Copies();
                 // CI runs as an administrator, without a question. There is no Lenovo firmware there: only the link is tested.
                 using (var elevated = new ElevatedSensors())
                 {
@@ -57,7 +63,7 @@ namespace QuickBenchmark.Setup
                     Report.AppendLine("     profile: " + profile + ", CPU: " + elevated.Cpu);
                 }
                 System.Threading.Thread.Sleep(2000);
-                if (System.Diagnostics.Process.GetProcessesByName("QuickBenchmark").Length > 1) throw new Exception("the second process is still running");
+                if (Copies() > before) throw new Exception("the second process is still running");
             });
             Check("performance profile", () =>
             {
@@ -128,6 +134,62 @@ namespace QuickBenchmark.Setup
                     if (!(id > 0) || again != id) throw new Exception("ids " + id + " and " + again);
                     if (HallOfFame.DeleteAsync(server, key).GetAwaiter().GetResult().GetDouble("deleted") != 1) throw new Exception("not deleted");
                 });
+            Check("optimizer", delegate
+            {
+                PowerTuner powerTuner = new PowerTuner(new WindowsPowerPlan(), Path.Combine(dir, "power-backup.json"));
+                PowerSettings current2 = powerTuner.Current;
+                Report.AppendLine("     power settings: " + current2);
+                powerTuner.Apply(current2.With((current2.MinState == 5) ? 6u : 5u));
+                powerTuner.Restore();
+                if (!powerTuner.Current.Equals(current2))
+                {
+                    throw new Exception("not restored: " + powerTuner.Current);
+                }
+                List<HeatResult> result2 = HeatTest.RunAsync(new KeyValuePair<HeatPhase, int>[1]
+                {
+                    new KeyValuePair<HeatPhase, int>(HeatPhase.Both, 15)
+                }, null, null, CancellationToken.None).GetAwaiter().GetResult();
+                Report.AppendLine(HeatReport.Compose(DateTime.Now, current2, current2, result2, null));
+                if (result2[0].Error != null)
+                {
+                    throw new Exception(result2[0].Error);
+                }
+                if (!result2[0].Samples.Any((HeatSample s) => s.CpuWork > 0.0) || !(result2[0].GpuWork > 0.0))
+                {
+                    throw new Exception("no load");
+                }
+            });
+            Check("check-up", delegate
+            {
+                L.Apply("en");
+                History history = new History(Path.Combine(dir, "none.json"));
+                PcFacts pcFacts = PcReader.Read(history.Runs, new List<GameSession>());
+                Report.AppendLine("     drives: " + string.Join(", ", pcFacts.Drives.Select(d => d.Letter + " " + (!d.HardDisk.HasValue ? "?" : d.HardDisk.Value ? "hard disk" : "SSD") + " " + d.FreeGb.ToString("0") + " GB free"))
+                    + "; games: " + string.Join(", ", pcFacts.Games.Select(g => g.Name + " on " + g.Drive + " " + g.SizeGb?.ToString("0") + " GB"))
+                    + "; memory modules: " + pcFacts.RamModules + " at " + pcFacts.RamMhz + "/" + pcFacts.RamRatedMhz
+                    + "; screen " + pcFacts.ScreenHz + "/" + pcFacts.ScreenMaxHz + " Hz; startup: " + pcFacts.StartupPrograms
+                    + "; driver: " + pcFacts.DriverDate + "; load: " + pcFacts.IdleLoad + " " + pcFacts.BusiestProgram);
+                string[] array2 = new string[2] { "en", "fr" };
+                foreach (string text2 in array2)
+                {
+                    L.Apply(text2);
+                    List<Finding> list = Judge.Judgements(pcFacts, DateTime.Today);
+                    foreach (Finding item in list)
+                    {
+                        Report.AppendLine("     " + item.Level.ToString() + ": " + item.Title + ". " + item.Detail);
+                    }
+                    using OptimizerForm optimizerForm = new OptimizerForm(Settings.Load(Path.Combine(dir, "none-settings.json")), new PowerTuner(new WindowsPowerPlan(), Path.Combine(dir, "power-backup.json")), history, () => false, delegate
+                    {
+                    });
+                    foreach (OptimizerForm.Tab value in Enum.GetValues(typeof(OptimizerForm.Tab)))
+                    {
+                        optimizerForm.Preview(value, list);
+                        optimizerForm.Show();
+                        Application.DoEvents();
+                        Save(optimizerForm, Path.Combine(dir, "optimizer-" + value.ToString() + "-" + text2 + ".png"));
+                    }
+                }
+            });
             Check("nickname window", () =>
             {
                 foreach (string language in new[] { "en", "fr" })

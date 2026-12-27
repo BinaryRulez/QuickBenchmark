@@ -38,6 +38,7 @@ namespace QuickBenchmark.Bench
         }
 
         public static bool IsLenovo => HardwareInfo.Manufacturer.IndexOf("LENOVO", StringComparison.OrdinalIgnoreCase) >= 0;
+        public static bool IsAcer => HardwareInfo.Manufacturer.IndexOf("ACER", StringComparison.OrdinalIgnoreCase) >= 0;
         internal static bool IsAsus => HardwareInfo.Manufacturer.IndexOf("ASUS", StringComparison.OrdinalIgnoreCase) >= 0;
 
         public static PerformanceProfile? Read(out ProfileSource source)

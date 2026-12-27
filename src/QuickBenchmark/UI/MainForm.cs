@@ -27,7 +27,7 @@ namespace QuickBenchmark.UI
 
         private readonly History _history;
         private readonly float _scale;
-        private readonly Button _run = new Button(), _copy = new Button(), _profile = new Button(), _otherGpu = new Button(), _hallOfFame = new Button();
+        private readonly Button _run = new Button(), _copy = new Button(), _profile = new Button(), _otherGpu = new Button(), _hallOfFame = new Button(), _optimize = new Button();
         private readonly ContextMenuStrip _profileMenu = new ContextMenuStrip();
         private readonly Button _scoresTab = new Button(), _gamesTab = new Button(), _medium = new Button(), _maximum = new Button();
         private readonly Font _title, _huge, _bold, _normal, _small;
@@ -45,7 +45,7 @@ namespace QuickBenchmark.UI
         public event Action<string> RunOnGpuRequested;
         /// <summary>To send this run, or to show it if it was already sent.</summary>
         public event Action<BenchmarkResult> HallOfFameRequested;
-        public event EventHandler RunRequested, CancelRequested;
+        public event EventHandler RunRequested, CancelRequested, OptimizeRequested;
 
         public MainForm(History history)
         {
@@ -90,6 +90,9 @@ namespace QuickBenchmark.UI
                 var button = _gamesProfiles[p] = new Button();
                 SetUpToggle(button, new Rectangle(Pad + _gamesProfiles.Count * 134 - 134, 200, 130, 24), () => _gamesProfile = p);
             }
+            SetUpButton(_optimize, new Rectangle(512, 10, 130, 26), Good, Color.Black);
+            _optimize.Font = _small;
+            _optimize.Click += (s, e) => OptimizeRequested?.Invoke(this, EventArgs.Empty);
             SetUpButton(_profile, new Rectangle(Pad, 200, 100, 22), Track, Fore);
             _profile.Font = _small;
             _profile.AutoSize = true;
@@ -135,6 +138,8 @@ namespace QuickBenchmark.UI
             var t = L.T;
             _run.Text = _progress.HasValue ? t.Cancel : _shown == null ? t.Run : t.RunAgain;
             _copy.Text = t.Copy;
+            _optimize.Text = L.Say("Optimiser ce PC", "Optimize this PC");
+            _optimize.Visible = !_progress.HasValue;
             _copy.Visible = _shown != null && !_progress.HasValue;
             _hallOfFame.Visible = _shown != null && !_progress.HasValue && HallOfFame.CanSend(_shown);
             _hallOfFame.Enabled = !_sending;

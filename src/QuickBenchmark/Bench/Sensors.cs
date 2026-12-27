@@ -14,6 +14,9 @@ namespace QuickBenchmark.Bench
         public double? Cpu, Gpu;
         /// <summary>True when Windows or the graphics driver says that heat is slowing the component right now.</summary>
         public bool CpuThermalLimit, GpuThermalLimit;
+        public bool GpuPowerLimit;
+        public double? GpuMhz, GpuWatts, GpuLoad;
+        public int? CpuFan, GpuFan;
     }
 
     /// <summary>
@@ -29,6 +32,7 @@ namespace QuickBenchmark.Bench
         private readonly SafeFileHandle _asus;
         private readonly ThermalZones _zones;
         private readonly Nvml _nvml;
+        private readonly GpuEngines _engines;
         private readonly AdapterTemperature _gpu, _integrated;
 
         /// <param name="tested">The adapter the graphics test uses; null when there is none.</param>
@@ -40,6 +44,7 @@ namespace QuickBenchmark.Bench
             _zones = Try("Thermal zones", () => new ThermalZones());
             if (tested == null) return;
             if (tested.VendorId == GpuAdapter.Nvidia) _nvml = Try("NVML", () => new Nvml(tested.Name));
+            if (_nvml == null) _engines = Try("Graphics load", () => new GpuEngines(tested.Luid));
             _gpu = Try("Graphics temperature", () => new AdapterTemperature(tested.Luid));
             var integrated = adapters.FirstOrDefault(a => a.Integrated);
             if (integrated != null) _integrated = Try("Integrated graphics temperature", () => new AdapterTemperature(integrated.Luid));
@@ -51,7 +56,10 @@ namespace QuickBenchmark.Bench
             double? zone = null;
             if (_zones != null) zone = _zones.Read(out r.CpuThermalLimit);
             r.Cpu = _elevated?.Cpu ?? ReadAsus() ?? zone ?? _integrated?.Read();
-            if (_nvml != null) r.Gpu = _nvml.Read(out r.GpuThermalLimit);
+            r.CpuFan = _elevated?.CpuFan;
+            r.GpuFan = _elevated?.GpuFan;
+            if (_nvml != null) r.Gpu = _nvml.Read(ref r);
+            r.GpuLoad = r.GpuLoad ?? _engines?.Read();
             r.Gpu = r.Gpu ?? _gpu?.Read();
             return r;
         }
@@ -64,6 +72,7 @@ namespace QuickBenchmark.Bench
             _asus?.Dispose();
             _zones?.Dispose();
             _nvml?.Dispose();
+            _engines?.Dispose();
             _gpu?.Dispose();
             _integrated?.Dispose();
         }
@@ -92,13 +101,13 @@ namespace QuickBenchmark.Bench
 
             public ThermalZones()
             {
-                Check(PdhOpenQuery(null, IntPtr.Zero, out _query));
+                Pdh.Check(Pdh.PdhOpenQuery(null, IntPtr.Zero, out _query));
                 try
                 {
                     // "English" counters: the names are the same whatever the Windows language.
-                    Check(PdhAddEnglishCounter(_query, @"\Thermal Zone Information(*)\High Precision Temperature", IntPtr.Zero, out _temperature));
-                    Check(PdhAddEnglishCounter(_query, @"\Thermal Zone Information(*)\Throttle Reasons", IntPtr.Zero, out _reasons));
-                    Check(PdhCollectQueryData(_query));
+                    Pdh.Check(Pdh.PdhAddEnglishCounter(_query, @"\Thermal Zone Information(*)\High Precision Temperature", IntPtr.Zero, out _temperature));
+                    Pdh.Check(Pdh.PdhAddEnglishCounter(_query, @"\Thermal Zone Information(*)\Throttle Reasons", IntPtr.Zero, out _reasons));
+                    Pdh.Check(Pdh.PdhCollectQueryData(_query));
                 }
                 catch
                 {
@@ -111,10 +120,10 @@ namespace QuickBenchmark.Bench
             public double? Read(out bool thermalLimit)
             {
                 thermalLimit = false;
-                if (PdhCollectQueryData(_query) != 0) return null;
-                thermalLimit = Values(_reasons).Any(v => ((int)v.Value & 1) != 0); // 1 = heat, 2 = electrical current
+                if (Pdh.PdhCollectQueryData(_query) != 0) return null;
+                thermalLimit = Pdh.Values(_reasons).Any(v => ((int)v.Value & 1) != 0); // 1 = heat, 2 = electrical current
                 double? hottest = null;
-                foreach (var zone in Values(_temperature))
+                foreach (var zone in Pdh.Values(_temperature))
                 {
                     var celsius = Plausible(zone.Value / 10 - 273.15); // tenths of a kelvin
                     if (!celsius.HasValue) continue;
@@ -125,7 +134,49 @@ namespace QuickBenchmark.Bench
                 return hottest;
             }
 
-            private static List<KeyValuePair<string, double>> Values(IntPtr counter)
+            public void Dispose() => Pdh.PdhCloseQuery(_query);
+        }
+
+        // ---- Any graphics adapter: its load, as in the Task Manager --------------
+
+        private sealed class GpuEngines : IDisposable
+        {
+            private readonly IntPtr _query, _load;
+            private readonly string _card;
+
+            public GpuEngines(long luid)
+            {
+                _card = "_luid_0x" + ((uint)(luid >> 32)).ToString("X8") + "_0x" + ((uint)luid).ToString("X8") + "_";
+                Pdh.Check(Pdh.PdhOpenQuery(null, IntPtr.Zero, out _query));
+                try
+                {
+                    Pdh.Check(Pdh.PdhAddEnglishCounter(_query, @"\GPU Engine(*)\Utilization Percentage", IntPtr.Zero, out _load));
+                    Pdh.Check(Pdh.PdhCollectQueryData(_query));
+                }
+                catch
+                {
+                    Dispose();
+                    throw;
+                }
+            }
+
+            public double? Read() => Pdh.PdhCollectQueryData(_query) == 0 ? Busiest(Pdh.Values(_load), _card) : null;
+
+            public void Dispose() => Pdh.PdhCloseQuery(_query);
+        }
+
+        /// <summary>Load of the busiest engine of a card: the sum over the programs that use it.</summary>
+        internal static double? Busiest(IEnumerable<KeyValuePair<string, double>> values, string card)
+        {
+            var engines = values.Where(v => v.Key.IndexOf(card, StringComparison.OrdinalIgnoreCase) >= 0)
+                .GroupBy(v => v.Key.Substring(v.Key.IndexOf(card, StringComparison.OrdinalIgnoreCase) + card.Length)).ToList();
+            return engines.Count == 0 ? (double?)null : Math.Min(100, engines.Max(e => e.Sum(v => v.Value)));
+        }
+
+        /// <summary>Windows performance counters.</summary>
+        private static class Pdh
+        {
+            public static List<KeyValuePair<string, double>> Values(IntPtr counter)
             {
                 var values = new List<KeyValuePair<string, double>>();
                 const uint asDouble = 0x200, moreData = 0x800007D2;
@@ -146,12 +197,10 @@ namespace QuickBenchmark.Bench
                 return values;
             }
 
-            private static void Check(uint status)
+            public static void Check(uint status)
             {
                 if (status != 0) throw new InvalidOperationException("PDH 0x" + status.ToString("X8"));
             }
-
-            public void Dispose() => PdhCloseQuery(_query);
 
             [StructLayout(LayoutKind.Sequential)]
             private struct CounterItem
@@ -162,26 +211,26 @@ namespace QuickBenchmark.Bench
             }
 
             [DllImport("pdh.dll", CharSet = CharSet.Unicode, EntryPoint = "PdhOpenQueryW")]
-            private static extern uint PdhOpenQuery(string source, IntPtr userData, out IntPtr query);
+            public static extern uint PdhOpenQuery(string source, IntPtr userData, out IntPtr query);
 
             [DllImport("pdh.dll", CharSet = CharSet.Unicode, EntryPoint = "PdhAddEnglishCounterW")]
-            private static extern uint PdhAddEnglishCounter(IntPtr query, string path, IntPtr userData, out IntPtr counter);
+            public static extern uint PdhAddEnglishCounter(IntPtr query, string path, IntPtr userData, out IntPtr counter);
 
             [DllImport("pdh.dll")]
-            private static extern uint PdhCollectQueryData(IntPtr query);
+            public static extern uint PdhCollectQueryData(IntPtr query);
 
             [DllImport("pdh.dll", CharSet = CharSet.Unicode, EntryPoint = "PdhGetFormattedCounterArrayW")]
-            private static extern uint PdhGetFormattedCounterArray(IntPtr counter, uint format, ref int bytes, out int count, IntPtr items);
+            public static extern uint PdhGetFormattedCounterArray(IntPtr counter, uint format, ref int bytes, out int count, IntPtr items);
 
             [DllImport("pdh.dll")]
-            private static extern uint PdhCloseQuery(IntPtr query);
+            public static extern uint PdhCloseQuery(IntPtr query);
         }
 
         // ---- NVIDIA graphics cards ----------------------------------------------
 
         private sealed class Nvml : IDisposable
         {
-            private const ulong SoftwareThermal = 0x20, HardwareThermal = 0x40;
+            private const ulong SoftwarePower = 4, SoftwareThermal = 0x20, HardwareThermal = 0x40;
             private readonly IntPtr _device;
 
             public Nvml(string gpuName)
@@ -208,10 +257,14 @@ namespace QuickBenchmark.Bench
                 }
             }
 
-            public double? Read(out bool thermalLimit)
+            public double? Read(ref SensorReading r)
             {
-                thermalLimit = nvmlDeviceGetCurrentClocksThrottleReasons(_device, out ulong reasons) == 0
-                    && (reasons & (SoftwareThermal | HardwareThermal)) != 0;
+                bool known = nvmlDeviceGetCurrentClocksThrottleReasons(_device, out ulong reasons) == 0;
+                r.GpuThermalLimit = known && (reasons & (SoftwareThermal | HardwareThermal)) != 0;
+                r.GpuPowerLimit = known && (reasons & SoftwarePower) != 0;
+                if (nvmlDeviceGetClockInfo(_device, 0, out uint mhz) == 0) r.GpuMhz = mhz;
+                if (nvmlDeviceGetPowerUsage(_device, out uint milliwatts) == 0) r.GpuWatts = milliwatts / 1000.0;
+                if (nvmlDeviceGetUtilizationRates(_device, out var utilization) == 0) r.GpuLoad = utilization.Graphics;
                 return nvmlDeviceGetTemperature(_device, 0, out uint celsius) == 0 ? Plausible(celsius) : null;
             }
 
@@ -242,6 +295,21 @@ namespace QuickBenchmark.Bench
 
             [DllImport("nvml.dll"), DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
             private static extern int nvmlDeviceGetCurrentClocksThrottleReasons(IntPtr device, out ulong reasons);
+
+            [DllImport("nvml.dll"), DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+            private static extern int nvmlDeviceGetClockInfo(IntPtr device, int clock, out uint mhz);
+
+            [DllImport("nvml.dll"), DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+            private static extern int nvmlDeviceGetPowerUsage(IntPtr device, out uint milliwatts);
+
+            [DllImport("nvml.dll"), DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+            private static extern int nvmlDeviceGetUtilizationRates(IntPtr device, out Utilization utilization);
+
+            [StructLayout(LayoutKind.Sequential)]
+            private struct Utilization
+            {
+                public uint Graphics, Memory;
+            }
         }
 
         // ---- Any graphics adapter: the Task Manager's temperature ----------------

@@ -20,7 +20,7 @@ namespace QuickBenchmark.Bench
     /// <summary>Runs every test in turn on a background thread. A failing test does not stop the others.</summary>
     internal static class BenchmarkRunner
     {
-        /// <param name="useAdministrator">On a Lenovo laptop, ask for administrator rights to read more sensors.</param>
+        /// <param name="useAdministrator">On a Lenovo or Acer laptop, ask for administrator rights to read more sensors.</param>
         /// <param name="secondsPerTest">Duration of each individual measurement (there are 16).</param>
         /// <param name="gpuName">Graphics adapter to test; null or unknown = the default one, a graphics card if there is one.</param>
         public static Task<BenchmarkResult> RunAsync(string diskTestDir, string gpuName, bool useAdministrator, IProgress<BenchmarkProgress> progress, CancellationToken cancel,
@@ -34,7 +34,7 @@ namespace QuickBenchmark.Bench
             CancellationToken cancel, double seconds)
         {
             bool refused = false;
-            var elevated = useAdministrator && ProfileReader.IsLenovo && ProfileReader.IsLaptop ? StartElevated(out refused) : null;
+            var elevated = useAdministrator && ElevatedSensors.Useful ? StartElevated(out refused) : null;
             var clock = Stopwatch.StartNew();
             var result = new BenchmarkResult
             {
@@ -49,6 +49,7 @@ namespace QuickBenchmark.Bench
                 IsLaptop = ProfileReader.IsLaptop,
                 AdministratorRefused = refused,
             };
+            elevated?.WaitForValues();
             if (result.IsLaptop) result.Profile = elevated?.Profile ?? ProfileReader.Read(out result.ProfileSource);
             var categories = (Category[])Enum.GetValues(typeof(Category));
             SetThreadExecutionState(0x80000001 /* CONTINUOUS | SYSTEM_REQUIRED */); // no sleep during the run
@@ -107,10 +108,10 @@ namespace QuickBenchmark.Bench
             return result;
         }
 
-        private static ElevatedSensors StartElevated(out bool refused)
+        internal static ElevatedSensors StartElevated(out bool refused, bool game = false)
         {
             refused = false;
-            try { return new ElevatedSensors(); }
+            try { return new ElevatedSensors(game); }
             catch (System.ComponentModel.Win32Exception ex)
             {
                 refused = true;

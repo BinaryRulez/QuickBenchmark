@@ -9,6 +9,7 @@ using System.Windows.Forms;
 using QuickBenchmark.Bench;
 using QuickBenchmark.Core;
 using QuickBenchmark.Setup;
+using QuickBenchmark.Tuning;
 using Timer = System.Windows.Forms.Timer;
 
 namespace QuickBenchmark.UI
@@ -25,6 +26,7 @@ namespace QuickBenchmark.UI
         private readonly Icon _idleIcon = ArmIcon.Create(false), _runningIcon = ArmIcon.Create(true);
         private readonly Font _boldFont;
         private readonly MainForm _window;
+        private readonly OptimizerForm _optimizer;
         private readonly Timer _updateTimer = new Timer { Interval = 5000 };
         private readonly SynchronizationContext _ui;
         private readonly EventWaitHandle _quitEvent, _showEvent;
@@ -44,6 +46,8 @@ namespace QuickBenchmark.UI
             _window.RunOnGpuRequested += StartBenchmark;
             _window.CancelRequested += (s, e) => _run?.Cancel();
             _window.HallOfFameRequested += OnHallOfFame;
+            _window.OptimizeRequested += (s, e) => _optimizer.BringUp();
+            _optimizer = new OptimizerForm(settings, new PowerTuner(new WindowsPowerPlan(), AppInfo.PowerBackupFile), _history, () => _run != null, () => StartBenchmark(null));
 
             Autostart.Enable(AppInfo.InstalledExe);
 
@@ -87,7 +91,7 @@ namespace QuickBenchmark.UI
         /// <param name="gpuName">Null for the default graphics adapter.</param>
         private async void StartBenchmark(string gpuName)
         {
-            if (_run != null || _exiting) return;
+            if (_run != null || _exiting || _optimizer.Busy) return;
             _window.BringUp();
             using (_run = new CancellationTokenSource())
             {
@@ -150,10 +154,11 @@ namespace QuickBenchmark.UI
             if (_run == null)
                 foreach (var gpu in _otherGpus) _menu.Items.Add(ResultText.TestButton(gpu, t), null, (s, e) => StartBenchmark(gpu.Name));
             _menu.Items.Add(t.MenuOpen, null, (s, e) => _window.BringUp());
+            _menu.Items.Add(new ToolStripMenuItem(L.Say("Optimiser ce PC", "Optimize this PC"), null, (s, e) => _optimizer.BringUp()) { Font = _boldFont, Enabled = _run == null });
             _menu.Items.Add(t.MenuGames, null, (s, e) => _window.ShowGames());
             _menu.Items.Add(t.MenuHallOfFame, null, (s, e) => Open(AppInfo.HallOfFameUrl));
             if (_settings.HallOfFameKey != null) _menu.Items.Add(t.MenuNickname, null, (s, e) => AskNickname());
-            if (ProfileReader.IsLenovo && ProfileReader.IsLaptop)
+            if (ElevatedSensors.Useful)
             {
                 var administrator = new ToolStripMenuItem(t.MenuAdministrator) { Checked = _settings.UseAdministrator, Enabled = _run == null };
                 administrator.Click += (s, e) =>
@@ -196,6 +201,7 @@ namespace QuickBenchmark.UI
                 BuildMenu();
                 if (_run == null) UpdateTooltip(null);
                 _window.ApplyTexts();
+                _optimizer.ApplyTexts();
             };
             return item;
         }
@@ -280,7 +286,7 @@ namespace QuickBenchmark.UI
         private async Task CheckForUpdateAsync(bool interactive)
         {
             // Never in the middle of a benchmark: the network and CPU use would disturb it.
-            if (!interactive && (_run != null || DateTimeOffset.Now - _settings.LastUpdateCheck < UpdateCheckPeriod)) return;
+            if (!interactive && (_run != null || _optimizer.Busy || DateTimeOffset.Now - _settings.LastUpdateCheck < UpdateCheckPeriod)) return;
             try
             {
                 var latest = await Updater.GetLatestAsync();
@@ -310,6 +316,7 @@ namespace QuickBenchmark.UI
             if (_exiting) return;
             _exiting = true;
             _run?.Cancel();
+            _optimizer.Stop();
             _updateTimer.Stop();
             _tray.Visible = false;
             _window.Hide();
@@ -328,6 +335,7 @@ namespace QuickBenchmark.UI
                 _tray.Dispose();
                 _menu.Dispose();
                 _window.Dispose();
+                _optimizer.Dispose();
                 _boldFont.Dispose();
                 _idleIcon.Dispose();
                 _runningIcon.Dispose();
