@@ -6,6 +6,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
+using BinaryRulez;
 using QuickBenchmark.Bench;
 using QuickBenchmark.Core;
 using QuickBenchmark.Setup;
@@ -32,9 +33,9 @@ namespace QuickBenchmark.UI
         private readonly EventWaitHandle _quitEvent, _showEvent;
         private readonly RegisteredWaitHandle _quitWait, _showWait;
         private CancellationTokenSource _run;
-        private ReleaseInfo _update;
+        private readonly UpdateMenu _updates;
         private IReadOnlyList<GpuAdapter> _otherGpus = new GpuAdapter[0];
-        private bool _updateAnnounced, _updating, _exiting;
+        private bool _exiting;
 
         public TrayApplication(Settings settings, string startupNotice)
         {
@@ -53,7 +54,7 @@ namespace QuickBenchmark.UI
 
             _tray = new NotifyIcon { ContextMenuStrip = _menu, Icon = _idleIcon };
             _tray.MouseClick += (s, e) => { if (e.Button == MouseButtons.Left) _window.BringUp(); };
-            _tray.BalloonTipClicked += (s, e) => _window.BringUp();
+            _updates = new UpdateMenu(_tray, AppInfo.Name, AppInfo.Version, FindUpdate, () => L.T == Strings.Fr) { LogError = Log.Error };
             BuildMenu();
             UpdateTooltip(null);
             _tray.Visible = true;
@@ -72,7 +73,7 @@ namespace QuickBenchmark.UI
             _updateTimer.Tick += async (s, e) =>
             {
                 _updateTimer.Interval = 60 * 60 * 1000;
-                await CheckForUpdateAsync(false);
+                await CheckForUpdateAsync();
             };
             _updateTimer.Start();
         }
@@ -176,11 +177,7 @@ namespace QuickBenchmark.UI
             language.DropDownItems.Add(LanguageItem("Français", "fr"));
             _menu.Items.Add(language);
 
-            bool newer = Updater.IsNewer(_update);
-            var update = new ToolStripMenuItem(newer ? t.Format(t.MenuInstallUpdateFormat, _update.Version.ToString(3)) : t.MenuCheckUpdates,
-                null, async (s, e) => await OnUpdateMenuAsync()) { Enabled = !_updating };
-            if (newer) update.Font = _boldFont;
-            _menu.Items.Add(update);
+            _updates.AddTo(_menu.Items);
             _menu.Items.Add(t.Format(t.MenuAboutFormat, AppInfo.VersionString), null, (s, e) => Open(AppInfo.RepoUrl));
             _menu.Items.Add(new ToolStripSeparator());
             _menu.Items.Add(t.MenuQuit, null, (s, e) =>
@@ -212,7 +209,7 @@ namespace QuickBenchmark.UI
             catch (Exception ex) { Log.Error("Could not open the browser", ex); }
         }
 
-        private void Notify(string text, ToolTipIcon icon) => _tray.ShowBalloonTip(5000, "QuickBenchmark", text, icon);
+        private void Notify(string text, ToolTipIcon icon) => _updates.Notify("QuickBenchmark", text, icon, _window.BringUp);
 
         // ---- Hall of Fame ------------------------------------------------------
 
@@ -259,54 +256,19 @@ namespace QuickBenchmark.UI
 
         // ---- Updates -----------------------------------------------------------
 
-        private async Task OnUpdateMenuAsync()
-        {
-            if (!Updater.IsNewer(_update))
-            {
-                await CheckForUpdateAsync(true);
-                return;
-            }
-            _updating = true;
-            BuildMenu();
-            try
-            {
-                Notify(L.T.UpdateDownloading, ToolTipIcon.Info);
-                await Updater.DownloadAndInstallAsync(_update);
-                // The downloaded installer signals this instance to quit, then starts the new version.
-            }
-            catch (Exception ex)
-            {
-                Log.Error("Update failed", ex);
-                Notify(L.T.Format(L.T.UpdateFailedFormat, ex.Message), ToolTipIcon.Error);
-                _updating = false;
-                BuildMenu();
-            }
-        }
-
-        private async Task CheckForUpdateAsync(bool interactive)
+        private async Task CheckForUpdateAsync()
         {
             // Never in the middle of a benchmark: the network and CPU use would disturb it.
-            if (!interactive && (_run != null || _optimizer.Busy || DateTimeOffset.Now - _settings.LastUpdateCheck < UpdateCheckPeriod)) return;
-            try
-            {
-                var latest = await Updater.GetLatestAsync();
-                if (_exiting) return;
-                _settings.LastUpdateCheck = DateTimeOffset.Now;
-                if (Updater.IsNewer(latest))
-                {
-                    _update = latest;
-                    BuildMenu();
-                    if (interactive || !_updateAnnounced)
-                        Notify(L.T.Format(L.T.UpdateAvailableFormat, latest.Version.ToString(3)), ToolTipIcon.Info);
-                    _updateAnnounced = true;
-                }
-                else if (interactive) Notify(L.T.Format(L.T.UpToDateFormat, AppInfo.VersionString), ToolTipIcon.Info);
-            }
-            catch (Exception ex)
-            {
-                Log.Error("Update check failed", ex);
-                if (interactive && !_exiting) Notify(L.T.Format(L.T.UpdateCheckFailedFormat, ex.Message), ToolTipIcon.Warning);
-            }
+            if (_run != null || _optimizer.Busy || DateTimeOffset.Now - _settings.LastUpdateCheck < UpdateCheckPeriod) return;
+            // An update that is waiting is looked up again at the next start, so that it comes back to the menu.
+            if (await _updates.Search(false) && _updates.Available == null) _settings.LastUpdateCheck = DateTimeOffset.Now;
+        }
+
+        private static AppUpdate FindUpdate()
+        {
+            var latest = Updater.GetLatestAsync().GetAwaiter().GetResult();
+            // The downloaded installer signals this instance to quit, then starts the new version.
+            return Updater.IsNewer(latest) ? new AppUpdate(latest.Version, () => Updater.DownloadAndInstallAsync(latest).GetAwaiter().GetResult()) : null;
         }
 
         // ---- Lifetime ----------------------------------------------------------
@@ -333,6 +295,7 @@ namespace QuickBenchmark.UI
                 _showEvent.Dispose();
                 _updateTimer.Dispose();
                 _tray.Dispose();
+                _updates.Dispose();
                 _menu.Dispose();
                 _window.Dispose();
                 _optimizer.Dispose();

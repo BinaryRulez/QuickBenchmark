@@ -1,7 +1,7 @@
 <Project>
   <!-- Single source of truth for the version: bump it here and push to main to publish a release. -->
   <PropertyGroup>
-    <Version>2.2.0</Version>
+    <Version>2.3.0</Version>
     <Authors>BinaryRulez</Authors>
     <Company>BinaryRulez</Company>
     <Product>QuickBenchmark</Product>
