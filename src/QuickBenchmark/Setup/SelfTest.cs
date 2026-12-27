@@ -105,6 +105,13 @@ namespace QuickBenchmark.Setup
                     result.Profile = PerformanceProfile.Standard;
                     CaptureWindow(history, "fr", null, Path.Combine(dir, "window-games.png"), games: true);
                     CaptureWindow(history, "fr", null, Path.Combine(dir, "window-games-full.png"), games: true, profile: PerformanceProfile.Full);
+                    history.Add(new BenchmarkResult
+                    {
+                        Date = result.Date, IntegratedGpu = true, DurationSeconds = 95, Profile = PerformanceProfile.Full, ProfileSource = ProfileSource.Windows,
+                        CpuThermal = new ThermalResult(), GpuThermal = new ThermalResult(),
+                    });
+                    history.Add(new BenchmarkResult { Date = result.Date });
+                    CaptureWindow(history, "fr", null, Path.Combine(dir, "window-history.png"));
                 }
             });
 

@@ -7,8 +7,9 @@ namespace QuickBenchmark.Bench
     /// <summary>
     /// Turns raw measurements into points. 1000 points = the reference value of a metric; twice as fast = 2000.
     /// The references are ESTIMATES for a mid-range desktop PC (6 cores / 12 threads, GeForce RTX 3060 class GPU,
-    /// dual-channel DDR4-3200, PCIe 3 NVMe SSD). They are extrapolated from two real runs: an AMD EPYC 7763 core,
-    /// and a laptop with a Ryzen 7 7745HX (rated 1.4 x the reference on all cores) and a GeForce RTX 4070 Laptop (1.18 x).
+    /// dual-channel DDR4-3200, PCIe 3 NVMe SSD). They are extrapolated from two real PCs: an AMD EPYC 7763 core,
+    /// and a laptop with a Ryzen 7 7745HX (rated 1.7 x the reference on all cores) and a GeForce RTX 4070 Laptop
+    /// in its fastest performance profile (1.4 x).
     /// Changing one changes every score: past runs are rescored too,
     /// because only raw measurements are stored.
     /// </summary>
@@ -20,13 +21,13 @@ namespace QuickBenchmark.Bench
             [Metric.FloatingPoint] = 270,        // million body interactions/s
             [Metric.Compression] = 360,          // MB/s
             [Metric.Sorting] = 23,               // million keys/s
-            [Metric.IntegerMulti] = 3950,
-            [Metric.FloatingPointMulti] = 1450,
-            [Metric.CompressionMulti] = 2000,
-            [Metric.SortingMulti] = 153,
-            [Metric.GpuCompute] = 7500,         // GFLOPS
-            [Metric.GpuPixels] = 430,            // frames/s, 1920x1080
-            [Metric.GpuScene] = 1500,             // frames/s, 1920x1080
+            [Metric.IntegerMulti] = 4600,
+            [Metric.FloatingPointMulti] = 1700,
+            [Metric.CompressionMulti] = 2350,
+            [Metric.SortingMulti] = 180,
+            [Metric.GpuCompute] = 11500,        // GFLOPS
+            [Metric.GpuPixels] = 660,            // frames/s, 1920x1080
+            [Metric.GpuScene] = 2300,             // frames/s, 1920x1080
             [Metric.MemoryCopy] = 18,            // GB/s copied
             [Metric.MemoryLatency] = 85,         // ns, lower is better
             [Metric.DiskRead] = 2000,            // MB/s

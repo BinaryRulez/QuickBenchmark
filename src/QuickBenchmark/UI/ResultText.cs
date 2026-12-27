@@ -21,13 +21,35 @@ namespace QuickBenchmark.UI
 
         public static string Score(int? score, Strings t) => score.HasValue ? score.Value.ToString("N0", t.Culture) : "–";
 
-        /// <summary>"Test duration: 42 s"; null for old runs without a duration.</summary>
-        public static string Duration(BenchmarkResult r, Strings t)
+        /// <summary>"1 min 05 s"; null for old runs without a duration.</summary>
+        public static string ShortDuration(BenchmarkResult r)
         {
             if (!r.DurationSeconds.HasValue) return null;
             int s = (int)Math.Round(r.DurationSeconds.Value);
-            return t.Format(t.DurationFormat, s < 60 ? s + " s" : s / 60 + " min " + (s % 60).ToString("00") + " s");
+            return s < 60 ? s + " s" : s / 60 + " min " + (s % 60).ToString("00") + " s";
         }
+
+        /// <summary>The profile in a history row; "?" marks one that is only guessed from Windows.</summary>
+        public static string HistoryProfile(BenchmarkResult r, Strings t) =>
+            !r.Profile.HasValue ? "–" : t.Profiles[r.Profile.Value] + (r.ProfileSource == ProfileSource.Windows ? " ?" : "");
+
+        /// <summary>
+        /// How many times heat slowed the processor or the graphics card. "Yes" when it did but could not be counted;
+        /// a dash for runs made before version 1.2.
+        /// </summary>
+        public static string ThrottlingCount(BenchmarkResult r, Strings t, out bool throttled)
+        {
+            throttled = false;
+            if (r.CpuThermal == null || r.GpuThermal == null) return "–";
+            int count = r.CpuThermal.Episodes + r.GpuThermal.Episodes;
+            throttled = count > 0 || r.CpuThermal.Verdict(ThermalMonitor.HotCpu) == Bench.Throttling.Thermal
+                || r.GpuThermal.Verdict(ThermalMonitor.HotGpu) == Bench.Throttling.Thermal;
+            return throttled && count == 0 ? t.Yes : count.ToString(t.Culture);
+        }
+
+        /// <summary>"Test duration: 42 s"; null for old runs without a duration.</summary>
+        public static string Duration(BenchmarkResult r, Strings t) =>
+            r.DurationSeconds.HasValue ? t.Format(t.DurationFormat, ShortDuration(r)) : null;
 
         /// <summary>"Profile: Standard (from Windows, please check)".</summary>
         public static string Profile(BenchmarkResult r, Strings t)

@@ -109,38 +109,64 @@ namespace QuickBenchmark.Bench
         /// <param name="thermal">Receives the speed lost between the start and the end.</param>
         public void Run(CategoryResult result, double seconds, Action<double> progress, ThermalResult thermal, CancellationToken cancel)
         {
+            // The speed of a laptop's graphics card swings from one second to the next, as it shares its power with the
+            // processor. Taking the tests in turn, several times, gives each of them the same share of highs and lows.
+            const int rounds = 4;
+            var tests = new[]
+            {
+                new Workload { Metric = Metric.GpuCompute, Action = Dispatch, Unit = OperationsPerDispatch / 1e9 },
+                new Workload { Metric = Metric.GpuPixels, Action = DrawPixels, Unit = 1 },
+                new Workload { Metric = Metric.GpuScene, Action = DrawScene, Unit = 1 },
+            };
             progress(0);
-            result.Metrics[Metric.GpuCompute] = Measure(Dispatch, seconds, cancel) * OperationsPerDispatch / 1e9;
-            progress(0.3);
-            result.Metrics[Metric.GpuPixels] = Measure(DrawPixels, seconds, cancel);
-            progress(0.6);
-            result.Metrics[Metric.GpuScene] = Measure(DrawScene, seconds, cancel);
-            progress(0.9);
-            // Same work as the first test, now that the card has been busy for a while.
-            double again = Measure(Dispatch, seconds / 2, cancel) * OperationsPerDispatch / 1e9;
-            thermal.Slowdown = Math.Max(0, 1 - again / result.Metrics[Metric.GpuCompute]);
+            foreach (var test in tests) RunBatch(test.Action, 1, cancel); // shader compilation by the driver, first use of the resources
+            Measure(tests[0], 0.4 * seconds, cancel); // the card leaves its idle state
+            var speeds = new double[rounds]; // of a whole round, as a geometric mean
+            for (int round = 0; round < rounds; round++)
+            {
+                double sum = 0;
+                for (int i = 0; i < tests.Length; i++)
+                {
+                    progress(0.1 + 0.9 * (round * tests.Length + i) / (rounds * tests.Length));
+                    double speed = Measure(tests[i], seconds / rounds, cancel);
+                    tests[i].Total += speed;
+                    sum += Math.Log(speed);
+                }
+                speeds[round] = Math.Exp(sum / tests.Length);
+            }
+            foreach (var test in tests) result.Metrics[test.Metric] = test.Total / rounds * test.Unit;
+            thermal.Slowdown = Math.Max(0, 1 - speeds[rounds - 1] / speeds[0]);
         }
 
         // ---- Measurement -----------------------------------------------------
+
+        private sealed class Workload
+        {
+            public Metric Metric;
+            public Action Action;
+            /// <summary>Result of one repetition per second.</summary>
+            public double Unit;
+            /// <summary>Repetitions sent at once; kept from one round to the next.</summary>
+            public int Batch = 1;
+            public double Total;
+        }
 
         /// <summary>
         /// Repetitions per second. Work is submitted in batches sized to keep the GPU busy for about 50 ms,
         /// far below the 2 seconds after which Windows resets a graphics driver.
         /// </summary>
-        private double Measure(Action work, double seconds, CancellationToken cancel)
+        private double Measure(Workload work, double seconds, CancellationToken cancel)
         {
-            int batch = 1;
             long done = 0;
             double busy = 0;
             var total = Stopwatch.StartNew();
-            RunBatch(work, 1, cancel); // shader compilation by the driver, first use of the resources
             do
             {
-                double t = RunBatch(work, batch, cancel);
-                if (t < 0.025 && batch < 8192) { batch *= 2; done = 0; busy = 0; continue; } // still ramping up
-                done += batch;
+                double t = RunBatch(work.Action, work.Batch, cancel);
+                if (t < 0.025 && work.Batch < 8192) { work.Batch *= 2; done = 0; busy = 0; continue; } // still ramping up
+                done += work.Batch;
                 busy += t;
-                if (t > 0.1 && batch > 1) batch /= 2;
+                if (t > 0.1 && work.Batch > 1) work.Batch /= 2;
             }
             while (busy == 0 || total.Elapsed.TotalSeconds < seconds);
             return done / busy;

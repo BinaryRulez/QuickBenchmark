@@ -40,7 +40,7 @@ namespace QuickBenchmark.Tests
         [InlineData("Cyberpunk 2077", "UltraHd", "Maximum", 26)]
         public void IsCloseToPublishedMeasurements(string game, string resolution, string quality, double measured)
         {
-            int? fps = GameEstimator.Estimate(Game(game), Make(1135, 1402, 1187),
+            int? fps = GameEstimator.Estimate(Game(game), Make(1215, 1705, 1400),
                 (Resolution)Enum.Parse(typeof(Resolution), resolution), (Quality)Enum.Parse(typeof(Quality), quality));
             Assert.InRange(fps.Value, measured * 0.75, measured * 1.25);
         }
@@ -76,7 +76,7 @@ namespace QuickBenchmark.Tests
         [Fact]
         public void EstimatesAreInTheCopiedResults()
         {
-            var r = Make(1135, 1402, 1187);
+            var r = Make(1215, 1705, 1400);
             string text = ResultText.Export(r, new[] { r }, Strings.En);
             foreach (var game in GameEstimator.Games) Assert.Contains(game.Name, text);
         }
