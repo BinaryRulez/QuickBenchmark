@@ -12,6 +12,8 @@ namespace QuickBenchmark.Core
         private const string KeyLanguage = "Language";
         private const string KeyLastUpdateCheck = "LastUpdateCheck";
         private const string KeyNoAdministrator = "NoAdministrator";
+        private const string KeyNickname = "Nickname";
+        private const string KeyHallOfFameKey = "HallOfFameKey";
 
         private readonly string _path;
         private readonly Dictionary<string, object> _values;
@@ -55,6 +57,20 @@ namespace QuickBenchmark.Core
         {
             get => !_values.GetBool(KeyNoAdministrator);
             set { _values[KeyNoAdministrator] = !value; Save(); }
+        }
+
+        /// <summary>Shown in the Hall of Fame; null = anonymous.</summary>
+        public string Nickname
+        {
+            get => _values.GetString(KeyNickname);
+            set { _values[KeyNickname] = value; Save(); }
+        }
+
+        /// <summary>Secret of this PC in the Hall of Fame; null until the user agreed to send a first result.</summary>
+        public string HallOfFameKey
+        {
+            get => _values.GetString(KeyHallOfFameKey);
+            set { _values[KeyHallOfFameKey] = value; Save(); }
         }
 
         private void Save()

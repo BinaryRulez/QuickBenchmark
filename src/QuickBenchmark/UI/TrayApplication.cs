@@ -22,7 +22,7 @@ namespace QuickBenchmark.UI
         private readonly History _history = new History(AppInfo.HistoryFile);
         private readonly NotifyIcon _tray;
         private readonly ContextMenuStrip _menu = new ContextMenuStrip();
-        private readonly Icon _idleIcon = BoltIcon.Create(false), _runningIcon = BoltIcon.Create(true);
+        private readonly Icon _idleIcon = ArmIcon.Create(false), _runningIcon = ArmIcon.Create(true);
         private readonly Font _boldFont;
         private readonly MainForm _window;
         private readonly Timer _updateTimer = new Timer { Interval = 5000 };
@@ -43,6 +43,7 @@ namespace QuickBenchmark.UI
             _window.RunRequested += (s, e) => StartBenchmark(null);
             _window.RunOnGpuRequested += StartBenchmark;
             _window.CancelRequested += (s, e) => _run?.Cancel();
+            _window.HallOfFameRequested += OnHallOfFame;
 
             Autostart.Enable(AppInfo.InstalledExe);
 
@@ -150,6 +151,8 @@ namespace QuickBenchmark.UI
                 foreach (var gpu in _otherGpus) _menu.Items.Add(ResultText.TestButton(gpu, t), null, (s, e) => StartBenchmark(gpu.Name));
             _menu.Items.Add(t.MenuOpen, null, (s, e) => _window.BringUp());
             _menu.Items.Add(t.MenuGames, null, (s, e) => _window.ShowGames());
+            _menu.Items.Add(t.MenuHallOfFame, null, (s, e) => Open(AppInfo.HallOfFameUrl));
+            if (_settings.HallOfFameKey != null) _menu.Items.Add(t.MenuNickname, null, (s, e) => AskNickname());
             if (ProfileReader.IsLenovo && ProfileReader.IsLaptop)
             {
                 var administrator = new ToolStripMenuItem(t.MenuAdministrator) { Checked = _settings.UseAdministrator, Enabled = _run == null };
@@ -173,7 +176,7 @@ namespace QuickBenchmark.UI
                 null, async (s, e) => await OnUpdateMenuAsync()) { Enabled = !_updating };
             if (newer) update.Font = _boldFont;
             _menu.Items.Add(update);
-            _menu.Items.Add(t.Format(t.MenuAboutFormat, AppInfo.VersionString), null, (s, e) => OpenRepository());
+            _menu.Items.Add(t.Format(t.MenuAboutFormat, AppInfo.VersionString), null, (s, e) => Open(AppInfo.RepoUrl));
             _menu.Items.Add(new ToolStripSeparator());
             _menu.Items.Add(t.MenuQuit, null, (s, e) =>
             {
@@ -197,13 +200,56 @@ namespace QuickBenchmark.UI
             return item;
         }
 
-        private static void OpenRepository()
+        private static void Open(string url)
         {
-            try { Process.Start(AppInfo.RepoUrl); }
-            catch (Exception ex) { Log.Error("Could not open " + AppInfo.RepoUrl, ex); }
+            try { Process.Start(url); }
+            catch (Exception ex) { Log.Error("Could not open the browser", ex); }
         }
 
         private void Notify(string text, ToolTipIcon icon) => _tray.ShowBalloonTip(5000, "QuickBenchmark", text, icon);
+
+        // ---- Hall of Fame ------------------------------------------------------
+
+        /// <returns>False when the user gave up.</returns>
+        private bool AskNickname()
+        {
+            using (var form = new NicknameForm(_settings.Nickname))
+            {
+                // Over the main window when it is open, alone on the screen otherwise.
+                if (form.ShowDialog(_window.Visible ? _window : null) != DialogResult.OK) return false;
+                _settings.Nickname = form.Nickname;
+                return true;
+            }
+        }
+
+        private async void OnHallOfFame(BenchmarkResult run)
+        {
+            if (run.HallOfFameId.HasValue)
+            {
+                Open(HallOfFame.PageUrl(run.HallOfFameId.Value, _settings.HallOfFameKey));
+                return;
+            }
+            if (_settings.HallOfFameKey == null)
+            {
+                if (!AskNickname()) return;
+                _settings.HallOfFameKey = HallOfFame.NewKey();
+                BuildMenu();
+            }
+            _window.SetSending(true);
+            try
+            {
+                var answer = await HallOfFame.SendAsync(AppInfo.HallOfFameUrl, run, _settings.Nickname, _settings.HallOfFameKey);
+                run.HallOfFameId = (long?)answer.GetDouble("id");
+                _history.Save();
+                if (!_exiting) Notify(L.T.HallOfFameSent, ToolTipIcon.Info);
+            }
+            catch (Exception ex)
+            {
+                Log.Error("Hall of Fame", ex);
+                if (!_exiting) Notify(L.T.Format(L.T.HallOfFameFailedFormat, ex.Message.StartsWith("HTTP 429") ? L.T.HallOfFameLimit : L.T.HallOfFameOffline), ToolTipIcon.Warning);
+            }
+            if (!_exiting) _window.SetSending(false);
+        }
 
         // ---- Updates -----------------------------------------------------------
 

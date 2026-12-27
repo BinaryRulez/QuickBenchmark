@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>QuickBenchmark Hall of Fame</title>
+  <link rel="icon" href="icon.svg">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header>
+    <img src="icon.svg" alt="" width="36" height="36">
+    <h1>QuickBenchmark <span>Hall of Fame</span></h1>
+    <a href="https://github.com/BinaryRulez/QuickBenchmark" data-text="get"></a>
+  </header>
+  <main>
+    <p id="mine" class="notice" hidden><span></span> <button type="button"></button></p>
+    <form id="filters">
+      <label><span data-text="search"></span><input id="search" type="search" autocomplete="off"></label>
+      <label><span data-text="graphics"></span><select id="gpu"></select></label>
+      <label><span data-text="profile"></span><select id="profile"></select></label>
+      <label><span data-text="kind"></span><select id="kind"></select></label>
+      <label><span data-text="sort"></span><select id="sort"></select></label>
+    </form>
+    <p id="status" role="status"></p>
+    <ol id="runs"></ol>
+  </main>
+  <footer data-text="note"></footer>
+  <script type="module" src="app.js"></script>
+</body>
+</html>

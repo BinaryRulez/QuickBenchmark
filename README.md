@@ -13,13 +13,13 @@ graphics card, memory and disk.
 
 ## Use
 
-QuickBenchmark lives in the notification area as a **lightning bolt**.
+QuickBenchmark lives in the notification area as a **flexed arm**.
 
 - **Left click** opens the window: overall score, one score per category, raw measurements, history.
 - **Right click** opens the menu: run a quick benchmark, game estimates, language (English or French), check for
   updates, quit.
 
-Close games and heavy apps before a run, and plug a laptop in. The bolt turns orange during the run.
+Close games and heavy apps before a run, and plug a laptop in. The arm turns orange during the run.
 
 ## What is measured
 
@@ -133,6 +133,21 @@ memory, game updates and mods.
 | The Witcher 3 (before the 4.0 update) | [Notebookcheck](https://www.notebookcheck.net/Ryzen-7-7745HX-performance-debut-Lenovo-Legion-Pro-5-16-Gen-8-laptop-review.717942.0.html), "medium" is its High preset without HairWorks |
 | Red Dead Redemption 2 | [Notebookcheck](https://www.notebookcheck.net/Red-Dead-Redemption-2-Notebook-and-PC-Benchmarks.446993.0.html), [KitGuru](https://kitguru.net/components/graphic-cards/dominic-moass/pny-rtx-3060-xlr8-gaming-review/15) |
 | Cyberpunk 2077 | [Notebookcheck](https://notebookcheck.net/GeForce-RTX-4070-4060-4050-Laptop-Analysis-Nvidia-s-new-Mainstream-Laptop-GPUs-in-Review.696414.0.html) |
+
+## Hall of Fame
+
+**Send to Hall of Fame** publishes the result on screen in the ranking at
+[quickbenchmark.pages.dev](https://quickbenchmark.pages.dev). **Nothing is sent without that click.**
+
+- **Sent**: an optional nickname, the PC model, processor, graphics card, memory size, laptop profile,
+  highest temperatures, number of throttlings, and the raw measurements.
+- **Never sent**: your Windows name, the PC's name, serial numbers, files.
+- **Delete**: once a result is sent, the button opens the ranking on it, with a button there to delete
+  everything this PC has sent. Do it before uninstalling: the key that allows it is deleted with the settings.
+
+The ranking shows the best run of each PC for each graphics card and profile. Results are not verified:
+impossible values are refused, but a determined cheat can still get in. The results also serve to replace
+the estimated reference values with real measurements. The code is in [`server`](server).
 
 ## Install
 

@@ -7,6 +7,7 @@ using System.Linq;
 using System.Windows.Forms;
 using QuickBenchmark.Bench;
 using QuickBenchmark.Core;
+using QuickBenchmark.Setup;
 
 namespace QuickBenchmark.UI
 {
@@ -26,7 +27,7 @@ namespace QuickBenchmark.UI
 
         private readonly History _history;
         private readonly float _scale;
-        private readonly Button _run = new Button(), _copy = new Button(), _profile = new Button(), _otherGpu = new Button();
+        private readonly Button _run = new Button(), _copy = new Button(), _profile = new Button(), _otherGpu = new Button(), _hallOfFame = new Button();
         private readonly ContextMenuStrip _profileMenu = new ContextMenuStrip();
         private readonly Button _scoresTab = new Button(), _gamesTab = new Button(), _medium = new Button(), _maximum = new Button();
         private readonly Font _title, _huge, _bold, _normal, _small;
@@ -34,7 +35,7 @@ namespace QuickBenchmark.UI
         private BenchmarkProgress? _progress;
         private int _firstHistoryRow;
         private IReadOnlyList<GpuAdapter> _otherGpus = new GpuAdapter[0];
-        private bool _showGames;
+        private bool _showGames, _sending;
         private Quality _quality = Quality.Maximum;
         /// <summary>Profile of the game estimates; null = the one of the run.</summary>
         private PerformanceProfile? _gamesProfile;
@@ -42,6 +43,8 @@ namespace QuickBenchmark.UI
 
         /// <summary>With the name of the graphics adapter.</summary>
         public event Action<string> RunOnGpuRequested;
+        /// <summary>To send this run, or to show it if it was already sent.</summary>
+        public event Action<BenchmarkResult> HallOfFameRequested;
         public event EventHandler RunRequested, CancelRequested;
 
         public MainForm(History history)
@@ -68,14 +71,17 @@ namespace QuickBenchmark.UI
             _normal = MakeFont(14, FontStyle.Regular);
             _small = MakeFont(12, FontStyle.Regular);
 
-            SetUpButton(_run, new Rectangle(W - Pad - 200, 82, 200, 40), Accent, Color.Black);
-            SetUpButton(_copy, new Rectangle(W - Pad - 200, 128, 200, 28), Track, Fore);
+            SetUpButton(_run, new Rectangle(W - Pad - 240, 82, 240, 40), Accent, Color.Black);
+            SetUpButton(_hallOfFame, new Rectangle(W - Pad - 240, 128, 164, 28), Track, Accent);
+            _hallOfFame.Font = _small;
+            _hallOfFame.Click += (s, e) => HallOfFameRequested?.Invoke(_shown);
+            SetUpButton(_copy, new Rectangle(W - Pad - 70, 128, 70, 28), Track, Fore);
             _copy.Font = _small;
             SetUpToggle(_scoresTab, new Rectangle(W - Pad - 184, 10, 90, 26), () => _showGames = false);
             SetUpToggle(_gamesTab, new Rectangle(W - Pad - 90, 10, 90, 26), () => _showGames = true);
             SetUpToggle(_medium, new Rectangle(Pad, RowsTop, 130, 24), () => _quality = Quality.Medium);
             SetUpToggle(_maximum, new Rectangle(Pad + 134, RowsTop, 130, 24), () => _quality = Quality.Maximum);
-            SetUpButton(_otherGpu, new Rectangle(W - Pad - 200, 160, 200, 28), Track, Fore);
+            SetUpButton(_otherGpu, new Rectangle(W - Pad - 240, 160, 240, 28), Track, Fore);
             _otherGpu.Font = _small;
             _otherGpu.AutoEllipsis = true;
             _otherGpu.Click += (s, e) => RunOnGpuRequested?.Invoke(_otherGpus[0].Name);
@@ -110,6 +116,12 @@ namespace QuickBenchmark.UI
             ApplyTexts();
         }
 
+        public void SetSending(bool sending)
+        {
+            _sending = sending;
+            ApplyTexts();
+        }
+
         public void ShowResult(BenchmarkResult result)
         {
             _shown = result;
@@ -124,6 +136,9 @@ namespace QuickBenchmark.UI
             _run.Text = _progress.HasValue ? t.Cancel : _shown == null ? t.Run : t.RunAgain;
             _copy.Text = t.Copy;
             _copy.Visible = _shown != null && !_progress.HasValue;
+            _hallOfFame.Visible = _shown != null && !_progress.HasValue && HallOfFame.CanSend(_shown);
+            _hallOfFame.Enabled = !_sending;
+            _hallOfFame.Text = _sending ? t.HallOfFameSending : _shown?.HallOfFameId != null ? t.HallOfFameView : t.HallOfFameSend;
             // Not read back from Visible, which is false as long as the window itself is hidden.
             bool otherGpu = _otherGpus.Count > 0 && !_progress.HasValue, profile = _shown != null && _shown.IsLaptop && !_progress.HasValue;
             _otherGpu.Visible = otherGpu;
@@ -260,7 +275,7 @@ namespace QuickBenchmark.UI
             var t = L.T;
             g.TextRenderingHint = TextRenderingHint.ClearTypeGridFit;
 
-            BoltIcon.Paint(g, R(Pad, 18, 32, 32), _progress.HasValue);
+            ArmIcon.Paint(g, R(Pad, 18, 32, 32), _progress.HasValue);
             Write(g, "QuickBenchmark", _title, Fore, Pad + 42, 12, 400, 26);
             if (_shown != null) Write(g, ResultText.Hardware(_shown, t), _small, Dim, Pad + 42, 38, W - 2 * Pad - 42, 18);
 

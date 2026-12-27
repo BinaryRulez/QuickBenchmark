@@ -4,6 +4,14 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [1.6.0] - 2026-12-27
+
+- **Hall of Fame**: a button sends the result on screen to a public ranking, https://quickbenchmark.pages.dev.
+  Nothing is sent without that click. The first time, the app says what becomes public and asks for an
+  optional nickname. The page can delete all the results of your PC.
+- Only complete runs made with version 1.5 or later, on a real graphics card, can be sent.
+- New icon: a flexed arm. It replaces the lightning bolt.
+
 ## [1.5.2] - 2026-12-27
 
 - The app is now called QuickBenchmark, in one word, everywhere. Settings and history are kept.

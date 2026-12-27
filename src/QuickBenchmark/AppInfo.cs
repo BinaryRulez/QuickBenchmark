@@ -12,6 +12,7 @@ namespace QuickBenchmark
         public const string RepoOwner = "BinaryRulez";
         public const string RepoName = "QuickBenchmark";
         public const string RepoUrl = "https://github.com/" + RepoOwner + "/" + RepoName;
+        public const string HallOfFameUrl = "https://quickbenchmark.pages.dev";
         public const string ReleaseAssetName = Name + ".exe";
 
         /// <summary>Kernel object names: single instance, quit signal from the installer, "show the window" from a second launch.</summary>

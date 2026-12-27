@@ -69,8 +69,8 @@ namespace QuickBenchmark.Setup
             Check("icons", () =>
             {
                 foreach (int size in new[] { 16, 20, 24, 32, 64 })
-                    using (var bmp = BoltIcon.Draw(size, false)) bmp.Save(Path.Combine(dir, "icon-" + size + ".png"), ImageFormat.Png);
-                using (BoltIcon.Create(true)) { }
+                    using (var bmp = ArmIcon.Draw(size, false)) bmp.Save(Path.Combine(dir, "icon-" + size + ".png"), ImageFormat.Png);
+                using (ArmIcon.Create(true)) { }
             });
             Check("window", () =>
             {
@@ -112,6 +112,33 @@ namespace QuickBenchmark.Setup
                     });
                     history.Add(new BenchmarkResult { Date = result.Date });
                     CaptureWindow(history, "fr", null, Path.Combine(dir, "window-history.png"));
+                }
+            });
+
+            // Set by CI, which runs the server on the same machine. Never the real one.
+            string server = Environment.GetEnvironmentVariable("QUICKBENCHMARK_TEST_SERVER");
+            if (result != null && !string.IsNullOrEmpty(server))
+                Check("hall of fame", () =>
+                {
+                    // Here the graphics results are the made-up ones of the window pictures.
+                    if (!HallOfFame.CanSend(result)) throw new Exception("this run cannot be sent");
+                    string key = HallOfFame.NewKey();
+                    var id = HallOfFame.SendAsync(server, result, "Élodie ★", key).GetAwaiter().GetResult().GetDouble("id");
+                    var again = HallOfFame.SendAsync(server, result, "Élodie ★", key).GetAwaiter().GetResult().GetDouble("id");
+                    if (!(id > 0) || again != id) throw new Exception("ids " + id + " and " + again);
+                    if (HallOfFame.DeleteAsync(server, key).GetAwaiter().GetResult().GetDouble("deleted") != 1) throw new Exception("not deleted");
+                });
+            Check("nickname window", () =>
+            {
+                foreach (string language in new[] { "en", "fr" })
+                {
+                    L.Apply(language);
+                    using (var form = new NicknameForm("BinaryRulez"))
+                    {
+                        form.Show();
+                        Application.DoEvents();
+                        Save(form, Path.Combine(dir, "nickname-" + language + ".png"));
+                    }
                 }
             });
 
@@ -159,11 +186,16 @@ namespace QuickBenchmark.Setup
                 if (games) form.ShowGames();
                 else form.Show();
                 Application.DoEvents();
-                using (var bmp = new Bitmap(form.Width, form.Height))
-                {
-                    form.DrawToBitmap(bmp, new Rectangle(Point.Empty, form.Size));
-                    bmp.Save(file, ImageFormat.Png);
-                }
+                Save(form, file);
+            }
+        }
+
+        private static void Save(Form form, string file)
+        {
+            using (var bmp = new Bitmap(form.Width, form.Height))
+            {
+                form.DrawToBitmap(bmp, new Rectangle(Point.Empty, form.Size));
+                bmp.Save(file, ImageFormat.Png);
             }
         }
     }
