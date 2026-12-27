@@ -27,7 +27,7 @@ namespace QuickBenchmark.Bench
             [Metric.SortingMulti] = 180,
             [Metric.GpuCompute] = 11500,        // GFLOPS
             [Metric.GpuPixels] = 660,            // frames/s, 1920x1080
-            [Metric.GpuScene] = 2300,             // frames/s, 1920x1080
+            [Metric.GpuScene] = 1100,             // frames/s, 1920x1080
             [Metric.MemoryCopy] = 18,            // GB/s copied
             [Metric.MemoryLatency] = 85,         // ns, lower is better
             [Metric.DiskRead] = 2000,            // MB/s

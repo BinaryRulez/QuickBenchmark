@@ -62,6 +62,14 @@ namespace QuickBenchmark.Bench
 
         public int? Overall => Scoring.Overall(this);
 
+        /// <summary>
+        /// Whether both runs measured the graphics card in the same way. Since version 1.5 the graphics tests take
+        /// turns, which can give very different speeds on a laptop.
+        /// </summary>
+        public bool IsComparableTo(BenchmarkResult other) => GraphicsTakeTurns == other.GraphicsTakeTurns;
+
+        private bool GraphicsTakeTurns => Version.TryParse(AppVersion, out var v) && v >= new Version(1, 5);
+
         public Dictionary<string, object> ToJson()
         {
             var categories = new Dictionary<string, object>();
