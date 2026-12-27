@@ -187,7 +187,7 @@ about an unrecognized app because the exe is not code-signed: choose *More info 
 
 If Windows hides the icon, pin it from *Settings › Personalization › Taskbar › Other system tray icons*.
 
-- **Update**: *Install update vX.Y.Z* appears in the menu when a release is out (checked daily, or on
+- **Update**: click the notification, or *Install update X.Y.Z*, which appears in the menu when a release is out (checked daily, or on
   demand with *Check for updates*).
 - **Quit** closes the app and removes it from startup. Launching it again restores startup.
 - **Uninstall** from *Settings › Apps › Installed apps*. Settings and results are deleted too.

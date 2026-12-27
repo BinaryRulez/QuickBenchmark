@@ -11,7 +11,7 @@ namespace QuickBenchmark.Core
         public CultureInfo Culture;
 
         // Menu
-        public string MenuRun, MenuCancel, MenuOpen, MenuGames, MenuAdministrator, AdministratorRefused, MenuLanguage, MenuLanguageSystem, MenuCheckUpdates, MenuInstallUpdateFormat,
+        public string MenuRun, MenuCancel, MenuOpen, MenuGames, MenuAdministrator, AdministratorRefused, MenuLanguage, MenuLanguageSystem, 
             MenuAboutFormat, MenuQuit;
 
         // Hall of Fame
@@ -21,7 +21,7 @@ namespace QuickBenchmark.Core
         // Tray messages
         public string TooltipIdle, TooltipScoreFormat, TooltipRunningFormat;
         public string FinishedFormat, FinishedPartial, RunFailedFormat;
-        public string InstalledFormat, UpdatedFormat, UpToDateFormat, UpdateAvailableFormat, UpdateCheckFailedFormat, UpdateDownloading, UpdateFailedFormat;
+        public string InstalledFormat, UpdatedFormat;
         public string UninstallConfirm, UninstallDone, StartFailedFormat;
 
         // Window
@@ -129,8 +129,6 @@ namespace QuickBenchmark.Core
             MenuNickname = "Hall of Fame nickname…",
             MenuLanguage = "Language",
             MenuLanguageSystem = "System default",
-            MenuCheckUpdates = "Check for updates",
-            MenuInstallUpdateFormat = "Install update v{0}",
             MenuAboutFormat = "QuickBenchmark {0} on GitHub",
             MenuQuit = "Quit",
             TooltipIdle = "QuickBenchmark",
@@ -141,11 +139,6 @@ namespace QuickBenchmark.Core
             RunFailedFormat = "The benchmark failed: {0}",
             InstalledFormat = "Version {0} is installed. Right click the flexed arm to run a benchmark.",
             UpdatedFormat = "Updated to version {0}.",
-            UpToDateFormat = "Version {0} is up to date.",
-            UpdateAvailableFormat = "Update available: v{0} (right click › Install update)",
-            UpdateCheckFailedFormat = "Could not check for updates: {0}",
-            UpdateDownloading = "Downloading the update…",
-            UpdateFailedFormat = "Update failed: {0}",
             UninstallConfirm = "Uninstall QuickBenchmark and delete its settings and results?",
             UninstallDone = "QuickBenchmark has been uninstalled.",
             StartFailedFormat = "QuickBenchmark could not start: {0}",
@@ -282,8 +275,6 @@ namespace QuickBenchmark.Core
             MenuNickname = "Pseudo du Hall of Fame…",
             MenuLanguage = "Langue",
             MenuLanguageSystem = "Langue du système",
-            MenuCheckUpdates = "Rechercher une mise à jour",
-            MenuInstallUpdateFormat = "Installer la mise à jour v{0}",
             MenuAboutFormat = "QuickBenchmark {0} sur GitHub",
             MenuQuit = "Quitter",
             TooltipIdle = "QuickBenchmark",
@@ -294,11 +285,6 @@ namespace QuickBenchmark.Core
             RunFailedFormat = "Le benchmark a échoué : {0}",
             InstalledFormat = "La version {0} est installée. Clic droit sur le bras musclé pour lancer un benchmark.",
             UpdatedFormat = "Mis à jour en version {0}.",
-            UpToDateFormat = "La version {0} est à jour.",
-            UpdateAvailableFormat = "Mise à jour disponible : v{0} (clic droit › Installer la mise à jour)",
-            UpdateCheckFailedFormat = "Impossible de vérifier les mises à jour : {0}",
-            UpdateDownloading = "Téléchargement de la mise à jour…",
-            UpdateFailedFormat = "Échec de la mise à jour : {0}",
             UninstallConfirm = "Désinstaller QuickBenchmark et supprimer ses réglages et ses résultats ?",
             UninstallDone = "QuickBenchmark a été désinstallé.",
             StartFailedFormat = "QuickBenchmark n'a pas pu démarrer : {0}",
