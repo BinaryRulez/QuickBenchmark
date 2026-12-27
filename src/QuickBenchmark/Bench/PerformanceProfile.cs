@@ -192,7 +192,7 @@ namespace QuickBenchmark.Bench
         {
             if (!r.IsLaptop || r.OnBattery || r.SoftwareGpu || !r.Profile.HasValue || r.Profile == target
                 || r.Profile == PerformanceProfile.Custom || !Scores(r, out double cpu, out double gpu)) return null;
-            var other = history.FirstOrDefault(h => h.Profile == target && h.Cpu == r.Cpu && h.Gpu == r.Gpu && !h.OnBattery && Scores(h, out _, out _));
+            var other = history.FirstOrDefault(h => h.Profile == target && h.Cpu == r.Cpu && h.Gpu == r.Gpu && !h.OnBattery && h.IsComparableTo(r) && Scores(h, out _, out _));
             if (other != null)
             {
                 Scores(other, out double otherCpu, out double otherGpu);

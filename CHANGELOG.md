@@ -4,6 +4,14 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [1.5.1] - 2026-12-27
+
+- Graphics scores and game estimates: the reference of the 3D scene test came from a single run, twice as
+  fast as all the others of the same laptop. It now comes from the new way of measuring (version 1.5).
+  Graphics scores are higher, also for past runs.
+- The gain of a faster profile is only measured between runs that test the graphics card in the same way:
+  runs made before version 1.5 are no longer compared with newer ones.
+
 ## [1.5.0] - 2026-12-27
 
 - History: performance profile, duration and number of thermal throttlings of each run.

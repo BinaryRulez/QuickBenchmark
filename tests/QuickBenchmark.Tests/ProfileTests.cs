@@ -121,6 +121,15 @@ namespace QuickBenchmark.Tests
             Assert.True(gain.Measured);
             Assert.Equal(0.2, gain.Gpu, 2);
 
+            // Before 1.5 the graphics card was tested in another way.
+            var newer = Run("Standard");
+            var older = Run("Full", 1.2);
+            newer.AppVersion = "1.5.1";
+            older.AppVersion = "1.4.0";
+            Assert.False(ProfileGain.Estimate(newer, new[] { newer, older }).Single().Measured);
+            older.AppVersion = "1.5.0";
+            Assert.True(ProfileGain.Estimate(newer, new[] { newer, older }).Single().Measured);
+
             var otherPc = Run("Full", 1.2);
             otherPc.Gpu = "Other";
             Assert.False(ProfileGain.Estimate(r, new[] { r, otherPc }).Single().Measured);
