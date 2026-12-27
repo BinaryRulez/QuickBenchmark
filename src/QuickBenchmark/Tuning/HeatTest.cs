@@ -229,16 +229,30 @@ namespace QuickBenchmark.Tuning
             foreach (KeyValuePair<HeatPhase, int> phase in phases)
             {
                 double start = num;
-                list.Add(RunPhase(phase.Key, phase.Value, gpuAdapter, sensors, clock, delegate(HeatSample s)
+                list.Add(RunPhase(phase.Key, gpuAdapter, sensors, clock, delegate(HeatSample s)
                 {
                     progress?.Invoke(phase.Key, (start + s.Seconds) / total, s);
+                    return s.Seconds < phase.Value;
                 }, cancel));
                 num += (double)phase.Value;
             }
             return list;
         }
 
-        private static HeatResult RunPhase(HeatPhase phase, int seconds, GpuAdapter card, Sensors sensors, CpuClock clock, Action<HeatSample> sampled, CancellationToken cancel)
+        /// <summary>One load, for as long as <paramref name="more"/> answers true. It gets one reading per second, on the thread of the test.</summary>
+        public static Task<HeatResult> HoldAsync(HeatPhase phase, ElevatedSensors elevated, Func<HeatSample, bool> more, CancellationToken cancel)
+        {
+            return Task.Factory.StartNew(() =>
+            {
+                var adapters = BenchmarkRunner.FindAdapters();
+                var card = adapters.FirstOrDefault();
+                using (var sensors = new Sensors(adapters, card, elevated))
+                using (var clock = new CpuClock())
+                    return RunPhase(phase, card, sensors, clock, more, cancel);
+            }, cancel, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+        }
+
+        private static HeatResult RunPhase(HeatPhase phase, GpuAdapter card, Sensors sensors, CpuClock clock, Func<HeatSample, bool> sampled, CancellationToken cancel)
         {
             HeatResult result = new HeatResult
             {
@@ -248,11 +262,11 @@ namespace QuickBenchmark.Tuning
             CancellationTokenSource stop = CancellationTokenSource.CreateLinkedTokenSource(cancel);
             try
             {
-                bool num = phase == HeatPhase.Gpu || phase == HeatPhase.Both;
+                bool num = phase == HeatPhase.Gpu || phase == HeatPhase.Both || phase == HeatPhase.Full;
                 int num2 = phase switch
                 {
                     HeatPhase.Both => GameThreads(Environment.ProcessorCount), 
-                    HeatPhase.Cpu => Environment.ProcessorCount, 
+                    HeatPhase.Cpu or HeatPhase.Full => Environment.ProcessorCount, 
                     _ => 0, 
                 };
                 CpuLoad cpuLoad = new CpuLoad(num2, stop.Token);
@@ -272,7 +286,7 @@ namespace QuickBenchmark.Tuning
                     double num4 = 0.0;
                     clock.Read();
                     OtherPrograms otherPrograms = new OtherPrograms();
-                    while (stopwatch.Elapsed.TotalSeconds < (double)seconds)
+                    for (bool more = true; more;)
                     {
                         cancel.WaitHandle.WaitOne(1000);
                         cancel.ThrowIfCancellationRequested();
@@ -289,7 +303,7 @@ namespace QuickBenchmark.Tuning
                         num3 = total;
                         num4 = totalSeconds;
                         result.Samples.Add(heatSample);
-                        sampled(heatSample);
+                        more = sampled(heatSample);
                     }
                 }
                 finally

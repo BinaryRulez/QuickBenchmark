@@ -51,6 +51,7 @@ namespace QuickBenchmark.Core
         public string FpsTested, FpsMeasured, FpsEstimated;
         public string GainsTypical, GainsMeasured, GainRange;
         public Dictionary<PerformanceProfile, string> Profiles;
+        public string CpuLimitFormat;     // {0} = "3.4 GHz"
         public string DurationFormat;     // {0} = "42 s" or "1 min 05 s"
         public Dictionary<Category, string> Categories;
         public Dictionary<Category, string> ShortCategories;
@@ -171,6 +172,7 @@ namespace QuickBenchmark.Core
             GamesUnavailable = "Run a complete benchmark on a PC with a graphics card to see the estimates.",
             DateFormat = "MMM d, yyyy HH:mm",
             Qualities = new Dictionary<Quality, string> { [Quality.Medium] = "Medium quality", [Quality.Maximum] = "Maximum quality" },
+            CpuLimitFormat = "Processor limited to {0}",
             DurationFormat = "Test duration: {0}",
             Categories = new Dictionary<Category, string>
             {
@@ -323,6 +325,7 @@ namespace QuickBenchmark.Core
             GamesUnavailable = "Lance un benchmark complet sur un PC avec carte graphique pour voir les estimations.",
             DateFormat = "d MMM yyyy HH:mm",
             Qualities = new Dictionary<Quality, string> { [Quality.Medium] = "Qualité moyenne", [Quality.Maximum] = "Qualité maximale" },
+            CpuLimitFormat = "Processeur limité à {0}",
             DurationFormat = "Durée du test : {0}",
             Categories = new Dictionary<Category, string>
             {

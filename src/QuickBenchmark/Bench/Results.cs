@@ -56,6 +56,8 @@ namespace QuickBenchmark.Bench
         /// <summary>Performance profile during the run; null when unknown.</summary>
         public PerformanceProfile? Profile;
         public ProfileSource ProfileSource;
+        /// <summary>Processor frequency limit during the run, in MHz; 0 = none, null = unknown, on battery or made before version 2.2.</summary>
+        public uint? CpuLimit;
         /// <summary>Number of the run in the Hall of Fame; null when it was not sent.</summary>
         public long? HallOfFameId;
         public readonly List<CategoryResult> Categories = new List<CategoryResult>();
@@ -65,10 +67,10 @@ namespace QuickBenchmark.Bench
         public int? Overall => Scoring.Overall(this);
 
         /// <summary>
-        /// Whether both runs measured the graphics card in the same way. Since version 1.5 the graphics tests take
-        /// turns, which can give very different speeds on a laptop.
+        /// Whether both runs measured the PC in the same way. Since version 1.5 the graphics tests take
+        /// turns, which can give very different speeds on a laptop. A processor limit changes the speeds too.
         /// </summary>
-        public bool IsComparableTo(BenchmarkResult other) => GraphicsTakeTurns == other.GraphicsTakeTurns;
+        public bool IsComparableTo(BenchmarkResult other) => GraphicsTakeTurns == other.GraphicsTakeTurns && (CpuLimit ?? 0) == (other.CpuLimit ?? 0);
 
         /// <summary>Measured in the same way as today.</summary>
         public bool IsFullyComparable => GraphicsTakeTurns;
@@ -105,6 +107,7 @@ namespace QuickBenchmark.Bench
                 ["IsLaptop"] = IsLaptop,
                 ["Profile"] = Profile?.ToString(),
                 ["ProfileSource"] = ProfileSource.ToString(),
+                ["CpuLimit"] = (double?)CpuLimit,
                 ["HallOfFameId"] = HallOfFameId,
                 ["Overall"] = Overall,
                 ["Categories"] = categories,
@@ -131,6 +134,7 @@ namespace QuickBenchmark.Bench
                 GpuThermal = ThermalResult.FromJson(o.GetObject("GpuThermal")),
                 Model = o.GetString("Model"),
                 IsLaptop = o.GetBool("IsLaptop"),
+                CpuLimit = (uint?)o.GetDouble("CpuLimit"),
                 HallOfFameId = (long?)o.GetDouble("HallOfFameId"),
             };
             if (Enum.TryParse(o.GetString("Profile"), out PerformanceProfile profile)) r.Profile = profile;

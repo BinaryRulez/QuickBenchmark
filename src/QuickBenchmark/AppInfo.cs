@@ -43,6 +43,7 @@ namespace QuickBenchmark
         public static string HistoryFile => Path.Combine(DataDir, "results.json");
         public static string LogFile => Path.Combine(DataDir, "error.log");
         public static string PowerBackupFile => Path.Combine(DataDir, "power-backup.json");
+        public static string TestsFile => Path.Combine(DataDir, "tests.json");
         public static string GamesFile => Path.Combine(DataDir, "games.json");
         public static string ReportFile => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Personal), Name, "rapport-pc.md");
 

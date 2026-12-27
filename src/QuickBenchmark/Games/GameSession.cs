@@ -4,6 +4,7 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text;
+using QuickBenchmark.Bench;
 using QuickBenchmark.Core;
 using QuickBenchmark.Tuning;
 
@@ -22,6 +23,11 @@ namespace QuickBenchmark.Games
         public int? ScreenHz;
 
         public uint CpuLimit;
+
+        /// <summary>Null on a desktop PC, when unknown, or for games recorded before version 2.2.</summary>
+        public PerformanceProfile? Profile;
+
+        public ProfileSource ProfileSource;
 
         public double Minutes;
 
@@ -317,6 +323,8 @@ namespace QuickBenchmark.Games
                 Put("ScreenHz", s.ScreenHz);
                 o["Game"] = s.Game;
                 o["Process"] = s.Process;
+                o["Profile"] = s.Profile?.ToString();
+                o["ProfileSource"] = s.ProfileSource.ToString();
                 if (s.OnHardDisk.HasValue)
                 {
                     o["OnHardDisk"] = s.OnHardDisk.Value;
@@ -356,6 +364,8 @@ namespace QuickBenchmark.Games
                     Freezes = (int)o.GetDouble("Freezes").GetValueOrDefault(),
                     ScreenHz = (int?)o.GetDouble("ScreenHz"),
                     Game = (o.GetString("Game") ?? "Rainbow Six Siege"),
+                    Profile = Enum.TryParse(o.GetString("Profile"), out PerformanceProfile profile) ? profile : (PerformanceProfile?)null,
+                    ProfileSource = Enum.TryParse(o.GetString("ProfileSource"), out ProfileSource source) ? source : ProfileSource.Windows,
                     Process = (o.GetString("Process") ?? "RainbowSix"),
                     OnHardDisk = (o.ContainsKey("OnHardDisk") ? new bool?(o.GetBool("OnHardDisk")) : null),
                     Settings = (o.GetObject("Settings") ?? new Dictionary<string, object>()).ToDictionary((KeyValuePair<string, object> k) => k.Key, (KeyValuePair<string, object> k) => (k.Value as string) ?? "")

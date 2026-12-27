@@ -4,6 +4,17 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [2.2.0] - 2026-12-27
+
+- **Find the limit** works the other way round: processor and graphics card first run at full load until the PC
+  is hot, then the frequency goes down by 0.1 GHz at a time. It stops once the temperature has stayed below
+  your threshold for 5 seconds. Choose the threshold to the degree, from 60 to 100 °C. A few minutes instead of 14.
+- The processor limit can be set in steps of 0.1 GHz.
+- Limit searches and heat tests are remembered. Every test, benchmark and recorded game keeps the performance
+  profile and the processor limit in place at that time, and the histories show them.
+- Runs made with different processor limits are no longer compared with each other to estimate the gain of a profile.
+- "Compare 5 settings" is removed: finding the limit replaces it.
+
 ## [2.1.0] - 2026-12-27
 
 - New window, **Optimize this PC** (button and menu), with three tabs:

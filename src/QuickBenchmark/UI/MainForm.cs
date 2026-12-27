@@ -316,8 +316,8 @@ namespace QuickBenchmark.UI
                 Write(g, t.NoResult, _normal, Dim, Pad, 84, 480, 50);
                 return;
             }
-            string duration = ResultText.Duration(_shown, t);
-            Write(g, duration == null ? t.Overall : t.Overall + "  ·  " + duration, _normal, Dim, Pad, 66, 480, 20);
+            string duration = string.Concat(new[] { ResultText.Duration(_shown, t), ResultText.CpuLimit(_shown, t) }.Where(x => x != null).Select(x => "  ·  " + x));
+            Write(g, t.Overall + duration, _normal, Dim, Pad, 66, 480, 20);
             string score = ResultText.Score(_shown.Overall, t);
             Write(g, score, _huge, Accent, Pad - 4, 80, 300, 60);
             float width = g.MeasureString(score, _huge, PointF.Empty, StringFormat.GenericTypographic).Width / _scale;
@@ -378,7 +378,7 @@ namespace QuickBenchmark.UI
             if (_history.Runs.Count == 0) return;
             var categories = (Category[])Enum.GetValues(typeof(Category));
             // Date, profile, duration and throttling, then one column per score.
-            var widths = new[] { 168f, 92f, 74f, 78f }.Concat(Enumerable.Repeat((W - 2 * Pad - 412f) / (categories.Length + 1), categories.Length + 1)).ToArray();
+            var widths = new[] { 156f, 142f, 64f, 66f }.Concat(Enumerable.Repeat((W - 2 * Pad - 428f) / (categories.Length + 1), categories.Length + 1)).ToArray();
             void Row(float y, string[] cells, Color color, Color throttling)
             {
                 float x = Pad;

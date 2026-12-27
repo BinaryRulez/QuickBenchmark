@@ -142,11 +142,16 @@ memory, game updates and mods.
 - **Games** records a game you play full screen: images per second, slowdowns and temperatures, then advice.
   Windows itself counts the images, which takes administrator rights: it asks at each recording. Nothing is
   added to the game or changed in it.
-- **Settings** limits the processor frequency to lower the heat. *Find the limit* raises the frequency step by
-  step and recommends the fastest one below 85 °C; *Compare 5 settings* tries them with the graphics card at work.
+- **Settings** limits the processor frequency, in steps of 0.1 GHz, to lower the heat. *Find the limit* runs the
+  processor and the graphics card at full load until the PC is hot, then lowers the frequency by 0.1 GHz at a time,
+  and stops once the temperature has stayed below the one you chose (60 to 100 °C) for 5 seconds. It needs a PC that
+  reports its processor temperature.
 
-The settings are those of the active Windows power plan, for mains power. They change during a trial and are put
+The settings are those of the active Windows power plan, for mains power. They change during a search and are put
 back at the end. A setting you apply stays after a restart, until **Put everything back** or the uninstallation.
+
+Every test, benchmark and recorded game is remembered with the performance profile and the processor limit that
+were in place.
 
 The report is written to `Documents\QuickBenchmark\rapport-pc.md` and stays on the PC.
 
@@ -194,6 +199,7 @@ If Windows hides the icon, pin it from *Settings › Personalization › Taskbar
 | `%LOCALAPPDATA%\Programs\QuickBenchmark\` | The exe |
 | `%LOCALAPPDATA%\QuickBenchmark\config.json` | Settings |
 | `%LOCALAPPDATA%\QuickBenchmark\results.json` | The last 100 runs |
+| `%LOCALAPPDATA%\QuickBenchmark\tests.json` | The last 100 limit searches and heat tests |
 | `%LOCALAPPDATA%\QuickBenchmark\games.json` | The recorded games |
 | `%LOCALAPPDATA%\QuickBenchmark\power-backup.json` | The original processor settings, while others are applied |
 | `%LOCALAPPDATA%\QuickBenchmark\error.log` | Error log |

@@ -1,6 +1,7 @@
 using System;
 using System.ComponentModel;
 using System.Runtime.InteropServices;
+using QuickBenchmark.Core;
 
 namespace QuickBenchmark.Tuning
 {
@@ -33,6 +34,21 @@ namespace QuickBenchmark.Tuning
                 {
                     LocalFree(scheme);
                 }
+            }
+        }
+
+        /// <summary>The processor frequency limit in place on mains power, in MHz; 0 = none, null = unknown.</summary>
+        public static uint? CurrentLimit()
+        {
+            try
+            {
+                var plan = new WindowsPowerPlan();
+                return Get(plan.Active, Frequency);
+            }
+            catch (Win32Exception ex)
+            {
+                Log.Info("Processor limit not available: " + ex.Message);
+                return null;
             }
         }
 

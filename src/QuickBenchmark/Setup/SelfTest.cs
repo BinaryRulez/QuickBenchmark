@@ -109,6 +109,7 @@ namespace QuickBenchmark.Setup
                     CaptureWindow(history, "en", null, Path.Combine(dir, "window-profile-custom.png"));
                     result.IntegratedGpu = false;
                     result.Profile = PerformanceProfile.Standard;
+                    result.CpuLimit = 3400;
                     CaptureWindow(history, "fr", null, Path.Combine(dir, "window-games.png"), games: true);
                     CaptureWindow(history, "fr", null, Path.Combine(dir, "window-games-full.png"), games: true, profile: PerformanceProfile.Full);
                     history.Add(new BenchmarkResult
@@ -149,7 +150,7 @@ namespace QuickBenchmark.Setup
                 {
                     new KeyValuePair<HeatPhase, int>(HeatPhase.Both, 15)
                 }, null, null, CancellationToken.None).GetAwaiter().GetResult();
-                Report.AppendLine(HeatReport.Compose(DateTime.Now, current2, current2, result2, null));
+                Report.AppendLine(HeatReport.Compose(DateTime.Now, current2, current2, result2));
                 if (result2[0].Error != null)
                 {
                     throw new Exception(result2[0].Error);
@@ -158,6 +159,10 @@ namespace QuickBenchmark.Setup
                 {
                     throw new Exception("no load");
                 }
+                // The CI machine has no temperature: the search must say so and put the settings back.
+                var search = LimitSearch.RunAsync(powerTuner, 85, null, null, () => { }, CancellationToken.None).GetAwaiter().GetResult();
+                Report.AppendLine("     limit search: " + search.Outcome);
+                if (search.Outcome == SearchOutcome.Running || !powerTuner.Current.Equals(current2)) throw new Exception("limit search");
             });
             Check("check-up", delegate
             {
@@ -181,9 +186,16 @@ namespace QuickBenchmark.Setup
                     using OptimizerForm optimizerForm = new OptimizerForm(Settings.Load(Path.Combine(dir, "none-settings.json")), new PowerTuner(new WindowsPowerPlan(), Path.Combine(dir, "power-backup.json")), history, () => false, delegate
                     {
                     });
+                    var tests = new TestLog(Path.Combine(dir, "tests-" + text2 + ".json"));
+                    tests.Add(new TestRecord { Date = DateTime.Now, Kind = TestKind.HeatTest, Profile = PerformanceProfile.Standard, CpuLimit = 3600, MaxCpu = 91, MaxGpu = 78 });
+                    tests.Add(new TestRecord
+                    {
+                        Date = DateTime.Now, Profile = PerformanceProfile.Full, Threshold = 85, Outcome = SearchOutcome.Found, Found = 3900,
+                        Steps = Enumerable.Range(0, 9).Select(i => new Step { Limit = i == 0 ? 0 : 4700 - 100 * (uint)i, Mhz = 4650 - 95 * i, Temperature = 100 - 1.9 * i, Throttled = i < 2 }).ToList(),
+                    });
                     foreach (OptimizerForm.Tab value in Enum.GetValues(typeof(OptimizerForm.Tab)))
                     {
-                        optimizerForm.Preview(value, list);
+                        optimizerForm.Preview(value, list, tests);
                         optimizerForm.Show();
                         Application.DoEvents();
                         Save(optimizerForm, Path.Combine(dir, "optimizer-" + value.ToString() + "-" + text2 + ".png"));

@@ -55,6 +55,13 @@ namespace QuickBenchmark.Bench
             }
         }
 
+        /// <summary>The profile in use, from the firmware when a test runs with administrator rights; null on a desktop PC.</summary>
+        public static PerformanceProfile? Read(ElevatedSensors elevated, out ProfileSource source)
+        {
+            source = ProfileSource.Manufacturer;
+            return !IsLaptop ? null : elevated?.Profile ?? Read(out source);
+        }
+
         /// <summary>Lenovo laptops: see ElevatedSensors.</summary>
         private static PerformanceProfile? ReadManufacturer()
         {

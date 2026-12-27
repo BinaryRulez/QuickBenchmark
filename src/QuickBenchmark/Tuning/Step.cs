@@ -1,30 +1,34 @@
 using System.Collections.Generic;
-using System.Linq;
+using QuickBenchmark.Core;
 
 namespace QuickBenchmark.Tuning
 {
+    /// <summary>One processor limit tried by the search, with what was measured at its end.</summary>
     internal sealed class Step
     {
+        /// <summary>In MHz; 0 = no limit, while the PC heats up.</summary>
         public uint Limit;
+        public double? Mhz, Temperature;
+        /// <summary>Heat was holding the processor back.</summary>
+        public bool Throttled;
+        public double Seconds;
 
-        public HeatResult Result;
-
-        private IEnumerable<HeatSample> Settled => Result.Samples.Skip(Result.Samples.Count * 2 / 3);
-
-        public double? Temperature => Settled.Select((HeatSample s) => s.Sensors.Cpu).Average();
-
-        public double? Mhz => Settled.Select((HeatSample s) => s.CpuMhz).Average();
-
-        public bool? Reached
+        public Dictionary<string, object> ToJson() => new Dictionary<string, object>
         {
-            get
-            {
-                if (!Mhz.HasValue)
-                {
-                    return null;
-                }
-                return Mhz >= (double)Limit * 0.94;
-            }
-        }
+            ["Limit"] = (double)Limit,
+            ["Mhz"] = Mhz,
+            ["Temperature"] = Temperature,
+            ["Throttled"] = Throttled,
+            ["Seconds"] = Seconds,
+        };
+
+        public static Step FromJson(Dictionary<string, object> o) => new Step
+        {
+            Limit = (uint)(o.GetDouble("Limit") ?? 0),
+            Mhz = o.GetDouble("Mhz"),
+            Temperature = o.GetDouble("Temperature"),
+            Throttled = o.GetBool("Throttled"),
+            Seconds = o.GetDouble("Seconds") ?? 0,
+        };
     }
 }
