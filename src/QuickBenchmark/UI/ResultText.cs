@@ -115,7 +115,7 @@ namespace QuickBenchmark.UI
         public static string Export(BenchmarkResult r, IReadOnlyList<BenchmarkResult> history, Strings t)
         {
             var sb = new StringBuilder();
-            sb.AppendLine("Quick Benchmark " + r.AppVersion + " · " + r.Date.LocalDateTime.ToString(t.DateFormat, t.Culture));
+            sb.AppendLine("QuickBenchmark " + r.AppVersion + " · " + r.Date.LocalDateTime.ToString(t.DateFormat, t.Culture));
             sb.AppendLine(Hardware(r, t));
             if (!string.IsNullOrEmpty(r.OtherGpus)) sb.AppendLine(t.Format(t.OtherGpusFormat, r.OtherGpus));
             if (r.Model != null) sb.AppendLine(r.Model);
