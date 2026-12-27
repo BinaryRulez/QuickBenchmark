@@ -27,7 +27,7 @@ namespace QuickBenchmark.UI
         private readonly Icon _idleIcon = ArmIcon.Create(false), _runningIcon = ArmIcon.Create(true);
         private readonly Font _boldFont;
         private readonly MainForm _window;
-        private readonly OptimizerForm _optimizer;
+        private readonly OptimizerPanel _optimizer;
         private readonly Timer _updateTimer = new Timer { Interval = 5000 };
         private readonly SynchronizationContext _ui;
         private readonly EventWaitHandle _quitEvent, _showEvent;
@@ -41,14 +41,13 @@ namespace QuickBenchmark.UI
         {
             _settings = settings;
             _boldFont = new Font(_menu.Font, FontStyle.Bold);
-            _window = new MainForm(_history); // also installs the WinForms synchronization context
+            _optimizer = new OptimizerPanel(settings, new PowerTuner(new WindowsPowerPlan(), AppInfo.PowerBackupFile), _history, () => _run != null, () => StartBenchmark(null));
+            _window = new MainForm(_history, _optimizer); // also installs the WinForms synchronization context
             _ui = SynchronizationContext.Current;
             _window.RunRequested += (s, e) => StartBenchmark(null);
             _window.RunOnGpuRequested += StartBenchmark;
             _window.CancelRequested += (s, e) => _run?.Cancel();
             _window.HallOfFameRequested += OnHallOfFame;
-            _window.OptimizeRequested += (s, e) => _optimizer.BringUp();
-            _optimizer = new OptimizerForm(settings, new PowerTuner(new WindowsPowerPlan(), AppInfo.PowerBackupFile), _history, () => _run != null, () => StartBenchmark(null));
 
             Autostart.Enable(AppInfo.InstalledExe);
 
@@ -155,7 +154,7 @@ namespace QuickBenchmark.UI
             if (_run == null)
                 foreach (var gpu in _otherGpus) _menu.Items.Add(ResultText.TestButton(gpu, t), null, (s, e) => StartBenchmark(gpu.Name));
             _menu.Items.Add(t.MenuOpen, null, (s, e) => _window.BringUp());
-            _menu.Items.Add(new ToolStripMenuItem(L.Say("Optimiser ce PC", "Optimize this PC"), null, (s, e) => _optimizer.BringUp()) { Font = _boldFont, Enabled = _run == null });
+            _menu.Items.Add(new ToolStripMenuItem(L.Say("Optimiser ce PC", "Optimize this PC"), null, (s, e) => _window.ShowOptimizer()) { Font = _boldFont, Enabled = _run == null });
             _menu.Items.Add(t.MenuGames, null, (s, e) => _window.ShowGames());
             _menu.Items.Add(t.MenuHallOfFame, null, (s, e) => Open(AppInfo.HallOfFameUrl));
             if (_settings.HallOfFameKey != null) _menu.Items.Add(t.MenuNickname, null, (s, e) => AskNickname());
@@ -297,8 +296,7 @@ namespace QuickBenchmark.UI
                 _tray.Dispose();
                 _updates.Dispose();
                 _menu.Dispose();
-                _window.Dispose();
-                _optimizer.Dispose();
+                _window.Dispose(); // and the panel in it
                 _boldFont.Dispose();
                 _idleIcon.Dispose();
                 _runningIcon.Dispose();

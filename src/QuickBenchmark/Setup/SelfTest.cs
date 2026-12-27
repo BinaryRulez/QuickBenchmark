@@ -183,9 +183,11 @@ namespace QuickBenchmark.Setup
                     {
                         Report.AppendLine("     " + item.Level.ToString() + ": " + item.Title + ". " + item.Detail);
                     }
-                    using OptimizerForm optimizerForm = new OptimizerForm(Settings.Load(Path.Combine(dir, "none-settings.json")), new PowerTuner(new WindowsPowerPlan(), Path.Combine(dir, "power-backup.json")), history, () => false, delegate
+                    var panel = new OptimizerPanel(Settings.Load(Path.Combine(dir, "none-settings.json")), new PowerTuner(new WindowsPowerPlan(), Path.Combine(dir, "power-backup.json")), history, () => false, delegate
                     {
                     });
+                    using var window = new MainForm(new History(Path.Combine(dir, "results.json")), panel);
+                    window.ShowOptimizer();
                     var tests = new TestLog(Path.Combine(dir, "tests-" + text2 + ".json"));
                     tests.Add(new TestRecord { Date = DateTime.Now, Kind = TestKind.HeatTest, Profile = PerformanceProfile.Standard, CpuLimit = 3600, MaxCpu = 91, MaxGpu = 78 });
                     tests.Add(new TestRecord
@@ -193,13 +195,20 @@ namespace QuickBenchmark.Setup
                         Date = DateTime.Now, Profile = PerformanceProfile.Full, Threshold = 85, Outcome = SearchOutcome.Found, Found = 3900,
                         Steps = Enumerable.Range(0, 9).Select(i => new Step { Limit = i == 0 ? 0 : 4700 - 100 * (uint)i, Mhz = 4650 - 95 * i, Temperature = 100 - 1.9 * i, Throttled = i < 2 }).ToList(),
                     });
-                    foreach (OptimizerForm.Tab value in Enum.GetValues(typeof(OptimizerForm.Tab)))
+                    foreach (OptimizerPanel.Tab value in Enum.GetValues(typeof(OptimizerPanel.Tab)))
                     {
-                        optimizerForm.Preview(value, list, tests);
-                        optimizerForm.Show();
+                        panel.Preview(value, list, tests);
                         Application.DoEvents();
-                        Save(optimizerForm, Path.Combine(dir, "optimizer-" + value.ToString() + "-" + text2 + ".png"));
+                        Save(window, Path.Combine(dir, "optimizer-" + value.ToString() + "-" + text2 + ".png"));
                     }
+                    foreach (uint limit in new[] { 0u, 3900u })
+                        panel.Preview(OptimizerPanel.Tab.Games, list, tests, new GameSession
+                        {
+                            Date = DateTime.Now, Minutes = 24, CpuLimit = limit, Profile = PerformanceProfile.Full, ProfileSource = ProfileSource.Windows, ScreenHz = 165,
+                            Fps = 148, Median = 151, Low = 62, CpuC = 88, CpuMaxC = 100, CpuMhz = 4400, GpuC = 78, GpuLoad = 71, GpuWatts = 120, WorstMs = 180, Freezes = 9,
+                        });
+                    Application.DoEvents();
+                    Save(window, Path.Combine(dir, "optimizer-recorded-" + text2 + ".png"));
                 }
             });
             Check("nickname window", () =>
@@ -252,7 +261,8 @@ namespace QuickBenchmark.Setup
         private static void CaptureWindow(History history, string language, BenchmarkProgress? progress, string file, bool games = false, bool otherGpu = false, PerformanceProfile? profile = null)
         {
             L.Apply(language);
-            using (var form = new MainForm(history))
+            using (var form = new MainForm(history, new OptimizerPanel(Settings.Load(file + ".settings"), new PowerTuner(new WindowsPowerPlan(), Path.Combine(Path.GetDirectoryName(file), "power-backup.json")),
+                history, () => progress.HasValue, () => { })))
             {
                 form.SetProgress(progress);
                 if (otherGpu) form.SetOtherGpus(new[] { new GpuAdapter { Name = "Example integrated graphics", Integrated = true } });

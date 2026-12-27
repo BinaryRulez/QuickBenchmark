@@ -18,7 +18,8 @@ namespace QuickBenchmark.UI
     internal sealed class MainForm : Form
     {
         // Layout in pixels at 100 % scaling.
-        private const int W = 860, H = 676, Pad = 24;
+        private const int W = 860, Pad = 24;
+        public const int H = 676;
         private const int RowsTop = 238, RowHeight = 58, HistoryTop = RowsTop + 5 * RowHeight + 8, HistoryRow = 22, HistoryRows = 4;
 
         private static readonly Color Back = Color.FromArgb(24, 26, 33), Track = Color.FromArgb(46, 50, 62), Fore = Color.FromArgb(240, 242, 247),
@@ -26,7 +27,10 @@ namespace QuickBenchmark.UI
             Selected = Color.FromArgb(40, 44, 56), Good = Color.FromArgb(110, 210, 130), Bad = Color.FromArgb(240, 105, 95);
 
         private readonly History _history;
+        private readonly OptimizerPanel _optimizer;
         private readonly float _scale;
+        /// <summary>How far opening the panel moved the window to the left, to keep it on the screen.</summary>
+        private int _movedBy;
         private readonly Button _run = new Button(), _copy = new Button(), _profile = new Button(), _otherGpu = new Button(), _hallOfFame = new Button(), _optimize = new Button();
         private readonly ContextMenuStrip _profileMenu = new ContextMenuStrip();
         private readonly Button _scoresTab = new Button(), _gamesTab = new Button(), _medium = new Button(), _maximum = new Button();
@@ -45,14 +49,15 @@ namespace QuickBenchmark.UI
         public event Action<string> RunOnGpuRequested;
         /// <summary>To send this run, or to show it if it was already sent.</summary>
         public event Action<BenchmarkResult> HallOfFameRequested;
-        public event EventHandler RunRequested, CancelRequested, OptimizeRequested;
+        public event EventHandler RunRequested, CancelRequested;
 
-        public MainForm(History history)
+        /// <param name="optimizer">The panel that the window shows on its right when asked.</param>
+        public MainForm(History history, OptimizerPanel optimizer)
         {
             _history = history;
+            _optimizer = optimizer;
             _shown = history.Runs.FirstOrDefault();
-            // Never taller than the screen, whatever the Windows scaling.
-            _scale = Math.Min(Dpi.Scale, Screen.PrimaryScreen.WorkingArea.Height * 0.93f / (H + 40));
+            _scale = FitScale();
 
             Text = "QuickBenchmark";
             Icon = Program.AppIcon;
@@ -77,8 +82,8 @@ namespace QuickBenchmark.UI
             _hallOfFame.Click += (s, e) => HallOfFameRequested?.Invoke(_shown);
             SetUpButton(_copy, new Rectangle(W - Pad - 70, 128, 70, 28), Track, Fore);
             _copy.Font = _small;
-            SetUpToggle(_scoresTab, new Rectangle(W - Pad - 184, 10, 90, 26), () => _showGames = false);
-            SetUpToggle(_gamesTab, new Rectangle(W - Pad - 90, 10, 90, 26), () => _showGames = true);
+            SetUpToggle(_scoresTab, new Rectangle(W - Pad - 360, 10, 90, 26), () => _showGames = false);
+            SetUpToggle(_gamesTab, new Rectangle(W - Pad - 266, 10, 90, 26), () => _showGames = true);
             SetUpToggle(_medium, new Rectangle(Pad, RowsTop, 130, 24), () => _quality = Quality.Medium);
             SetUpToggle(_maximum, new Rectangle(Pad + 134, RowsTop, 130, 24), () => _quality = Quality.Maximum);
             SetUpButton(_otherGpu, new Rectangle(W - Pad - 240, 160, 240, 28), Track, Fore);
@@ -90,9 +95,12 @@ namespace QuickBenchmark.UI
                 var button = _gamesProfiles[p] = new Button();
                 SetUpToggle(button, new Rectangle(Pad + _gamesProfiles.Count * 134 - 134, 200, 130, 24), () => _gamesProfile = p);
             }
-            SetUpButton(_optimize, new Rectangle(512, 10, 130, 26), Good, Color.Black);
+            SetUpButton(_optimize, new Rectangle(W - Pad - 160, 10, 160, 26), Good, Color.Black);
             _optimize.Font = _small;
-            _optimize.Click += (s, e) => OptimizeRequested?.Invoke(this, EventArgs.Empty);
+            _optimize.Click += (s, e) => OpenOptimizer(!OptimizerOpen);
+            _optimizer.Location = new Point(S(W), 0);
+            _optimizer.BusyChanged += ApplyTexts;
+            Controls.Add(_optimizer);
             SetUpButton(_profile, new Rectangle(Pad, 200, 100, 22), Track, Fore);
             _profile.Font = _small;
             _profile.AutoSize = true;
@@ -110,6 +118,7 @@ namespace QuickBenchmark.UI
         {
             _progress = progress;
             ApplyTexts();
+            if (progress == null) _optimizer.RefreshCheckup();
         }
 
         /// <summary>The graphics adapters that a normal run does not test.</summary>
@@ -138,8 +147,9 @@ namespace QuickBenchmark.UI
             var t = L.T;
             _run.Text = _progress.HasValue ? t.Cancel : _shown == null ? t.Run : t.RunAgain;
             _copy.Text = t.Copy;
-            _optimize.Text = L.Say("Optimiser ce PC", "Optimize this PC");
-            _optimize.Visible = !_progress.HasValue;
+            _optimize.Text = OptimizerOpen ? "←  " + L.Say("Optimiser ce PC", "Optimize this PC") : L.Say("Optimiser ce PC", "Optimize this PC") + "  →";
+            // A test of the panel and a benchmark would disturb each other.
+            _run.Enabled = _otherGpu.Enabled = !_optimizer.Busy;
             _copy.Visible = _shown != null && !_progress.HasValue;
             _hallOfFame.Visible = _shown != null && !_progress.HasValue && HallOfFame.CanSend(_shown);
             _hallOfFame.Enabled = !_sending;
@@ -183,6 +193,42 @@ namespace QuickBenchmark.UI
             _showGames = true;
             ApplyTexts();
             BringUp();
+        }
+
+        private bool OptimizerOpen => ClientSize.Width > S(W);
+
+        /// <summary>Widens the window to the right for the panel, or puts it back.</summary>
+        public void OpenOptimizer(bool open)
+        {
+            if (open == OptimizerOpen) return;
+            var screen = Screen.FromControl(this).WorkingArea;
+            ClientSize = new Size(S(W) + (open ? S(OptimizerPanel.W) : 0), ClientSize.Height);
+            if (open)
+            {
+                int left = Math.Max(screen.Left, Math.Min(Left, screen.Right - Width));
+                _movedBy = Math.Max(0, Left - left);
+                Left -= _movedBy;
+            }
+            else
+            {
+                Left += _movedBy;
+                _movedBy = 0;
+            }
+            _optimizer.Visible = open;
+            if (open) _optimizer.ShowUp();
+            ApplyTexts();
+        }
+
+        public void ShowOptimizer()
+        {
+            BringUp();
+            OpenOptimizer(true);
+        }
+
+        protected override void OnActivated(EventArgs e)
+        {
+            base.OnActivated(e);
+            _optimizer.RefreshCheckup();
         }
 
         public void BringUp()
@@ -424,6 +470,13 @@ namespace QuickBenchmark.UI
         }
 
         // ---- Helpers -----------------------------------------------------------------
+
+        /// <summary>The Windows scaling, less if the window with its panel would not fit on the screen.</summary>
+        public static float FitScale()
+        {
+            var screen = Screen.PrimaryScreen.WorkingArea;
+            return Math.Min(Dpi.Scale, Math.Min(screen.Height * 0.93f / (H + 40), screen.Width * 0.99f / (W + OptimizerPanel.W)));
+        }
 
         private int S(float v) => (int)Math.Round(v * _scale);
         private RectangleF R(float x, float y, float w, float h) => new RectangleF(x * _scale, y * _scale, w * _scale, h * _scale);
