@@ -4,14 +4,16 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
-## [2.0.1] - unreleased, contributed version
+## [2.1.0] - 2026-12-27
 
-Based on 1.6.0. The code was reconstructed from the compiled program (decompiled): the original comments and tests are missing.
-
-- New "Optimize this PC" window: check-up of the PC, recording of a game (images per second, heat, advice), and processor settings (frequency limit, comparison of settings, heat test). The original settings can be put back.
-- Acer laptops: processor temperature and fan speeds, with administrator rights.
-- Graphics card load, frequency and power.
-- Personal build: no update check and no update menu (`AppInfo.PersonalBuild`).
+- New window, **Optimize this PC** (button and menu), with three tabs:
+  - **Check-up**: drives, memory, screen, graphics driver, startup programs, heat, with what to improve first.
+  - **Games**: records a game you play (images per second, slowdowns, temperatures), then gives advice.
+    Windows asks for administrator rights. Nothing is added to the game.
+  - **Settings**: a frequency limit for the processor against heat, found step by step, and a comparison of
+    five settings. Nothing is kept without a click, and the original settings can be put back.
+- Acer gaming laptops: processor temperature and fan speeds, with administrator rights.
+- Uninstalling puts the original processor settings back.
 
 ## [1.6.0] - 2026-12-27
 

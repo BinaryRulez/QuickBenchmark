@@ -74,7 +74,7 @@ namespace QuickBenchmark.UI
                 _updateTimer.Interval = 60 * 60 * 1000;
                 await CheckForUpdateAsync(false);
             };
-            if (!AppInfo.PersonalBuild) _updateTimer.Start();
+            _updateTimer.Start();
         }
 
         private async void LoadGpus()
@@ -180,7 +180,7 @@ namespace QuickBenchmark.UI
             var update = new ToolStripMenuItem(newer ? t.Format(t.MenuInstallUpdateFormat, _update.Version.ToString(3)) : t.MenuCheckUpdates,
                 null, async (s, e) => await OnUpdateMenuAsync()) { Enabled = !_updating };
             if (newer) update.Font = _boldFont;
-            if (!AppInfo.PersonalBuild) _menu.Items.Add(update);
+            _menu.Items.Add(update);
             _menu.Items.Add(t.Format(t.MenuAboutFormat, AppInfo.VersionString), null, (s, e) => Open(AppInfo.RepoUrl));
             _menu.Items.Add(new ToolStripSeparator());
             _menu.Items.Add(t.MenuQuit, null, (s, e) =>

@@ -367,7 +367,7 @@ namespace QuickBenchmark.UI
         {
             return remedy switch
             {
-                Remedy.None => null, 
+                Remedy.None or Remedy.Restart => null, // nothing to open 
                 Remedy.Heat => L.Say("Régler", "Adjust"), 
                 Remedy.Benchmark => L.Say("Mesurer", "Measure"), 
                 _ => L.Say("Ouvrir", "Open"), 
