@@ -4,6 +4,15 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [2.0.1] - unreleased, contributed version
+
+Based on 1.6.0. The code was reconstructed from the compiled program (decompiled): the original comments and tests are missing.
+
+- New "Optimize this PC" window: check-up of the PC, recording of a game (images per second, heat, advice), and processor settings (frequency limit, comparison of settings, heat test). The original settings can be put back.
+- Acer laptops: processor temperature and fan speeds, with administrator rights.
+- Graphics card load, frequency and power.
+- Personal build: no update check and no update menu (`AppInfo.PersonalBuild`).
+
 ## [1.6.0] - 2026-12-27
 
 - **Hall of Fame**: a button sends the result on screen to a public ranking, https://quickbenchmark.pages.dev.

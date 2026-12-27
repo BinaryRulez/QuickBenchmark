@@ -374,6 +374,8 @@ namespace QuickBenchmark.Core
 
         public static void Apply(string setting) => T = Resolve(setting, CultureInfo.CurrentUICulture);
 
+        public static string Say(string french, string english) => T == Strings.Fr ? french : english;
+
         public static Strings Resolve(string setting, CultureInfo systemCulture)
         {
             switch ((setting ?? "auto").ToLowerInvariant())

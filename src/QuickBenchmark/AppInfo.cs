@@ -13,6 +13,8 @@ namespace QuickBenchmark
         public const string RepoName = "QuickBenchmark";
         public const string RepoUrl = "https://github.com/" + RepoOwner + "/" + RepoName;
         public const string HallOfFameUrl = "https://quickbenchmark.pages.dev";
+        /// <summary>True: no update check and no update menu, so that the official release does not replace this version.</summary>
+        public static readonly bool PersonalBuild = true;
         public const string ReleaseAssetName = Name + ".exe";
 
         /// <summary>Kernel object names: single instance, quit signal from the installer, "show the window" from a second launch.</summary>
@@ -42,6 +44,9 @@ namespace QuickBenchmark
         public static string SettingsFile => Path.Combine(DataDir, "config.json");
         public static string HistoryFile => Path.Combine(DataDir, "results.json");
         public static string LogFile => Path.Combine(DataDir, "error.log");
+        public static string PowerBackupFile => Path.Combine(DataDir, "power-backup.json");
+        public static string GamesFile => Path.Combine(DataDir, "games.json");
+        public static string ReportFile => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Personal), Name, "rapport-pc.md");
 
         public static string StartMenuShortcut =>
             Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), Name + ".lnk");

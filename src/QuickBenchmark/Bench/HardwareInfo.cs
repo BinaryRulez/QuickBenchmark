@@ -41,6 +41,17 @@ namespace QuickBenchmark.Bench
             }
         }
 
+        public static string Bios => Clean(Read(BiosKey, "BIOSVersion") + " (" + Read(BiosKey, "BIOSReleaseDate") + ")");
+
+        public static int BaseMhz
+        {
+            get
+            {
+                using (var k = Registry.LocalMachine.OpenSubKey(@"HARDWARE\DESCRIPTION\System\CentralProcessor\0"))
+                    return k?.GetValue("~MHz") as int? ?? 0;
+            }
+        }
+
         public static double RamGb => Math.Round(Status().TotalPhys / (1024.0 * 1024 * 1024));
 
         public static ulong AvailableMemoryBytes => Status().AvailPhys;
