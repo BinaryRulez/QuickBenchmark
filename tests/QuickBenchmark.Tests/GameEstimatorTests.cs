@@ -32,17 +32,47 @@ namespace QuickBenchmark.Tests
         [InlineData("Counter-Strike 2", "Qhd", "Maximum", 100.6)]
         [InlineData("Counter-Strike 2", "UltraHd", "Maximum", 55.4)]
         [InlineData("GTA V", "FullHd", "Maximum", 119.9)]
-        [InlineData("The Witcher 3", "FullHd", "Medium", 257.3)]
-        [InlineData("The Witcher 3", "FullHd", "Maximum", 119.8)]
-        [InlineData("The Witcher 3", "UltraHd", "Medium", 76.2)]
-        [InlineData("Cyberpunk 2077", "FullHd", "Maximum", 91)]
-        [InlineData("Cyberpunk 2077", "Qhd", "Maximum", 57)]
-        [InlineData("Cyberpunk 2077", "UltraHd", "Maximum", 26)]
+        [InlineData("GTA V", "Qhd", "Maximum", 92.2)]
+        [InlineData("Red Dead Redemption 2", "FullHd", "Maximum", 79.8)]
+        [InlineData("Red Dead Redemption 2", "Qhd", "Maximum", 63.7)]
+        [InlineData("Cyberpunk 2077", "FullHd", "Medium", 120)]
+        [InlineData("Cyberpunk 2077", "FullHd", "Maximum", 89.5)]
+        [InlineData("Cyberpunk 2077", "Qhd", "Maximum", 55.4)]
+        [InlineData("Cyberpunk 2077", "UltraHd", "Maximum", 24)]
         public void IsCloseToPublishedMeasurements(string game, string resolution, string quality, double measured)
         {
             int? fps = GameEstimator.Estimate(Game(game), Make(1215, 1705, 1400),
                 (Resolution)Enum.Parse(typeof(Resolution), resolution), (Quality)Enum.Parse(typeof(Quality), quality));
             Assert.InRange(fps.Value, measured * 0.75, measured * 1.25);
+        }
+
+        /// <summary>Graphics results of a Legion Pro 5 with an RTX 4070 in its three profiles.</summary>
+        private static BenchmarkResult Legion(double compute, double pixels, double scene)
+        {
+            var r = Make(1215, 1705, 1000);
+            var metrics = r[Category.Graphics].Metrics;
+            metrics[Metric.GpuCompute] = compute;
+            metrics[Metric.GpuPixels] = pixels;
+            metrics[Metric.GpuScene] = scene;
+            return r;
+        }
+
+        [Fact]
+        public void TheWitcher3InEcoIsCloseToARealGame()
+        {
+            // 55 FPS measured on that PC: eco, 1440p, medium.
+            int? fps = GameEstimator.Estimate(Game("The Witcher 3 Remastered"), Legion(8753, 494, 1344), Resolution.Qhd, Quality.Medium);
+            Assert.InRange(fps.Value, 50, 65);
+        }
+
+        [Fact]
+        public void ProfilesSlowGamesAsPublished()
+        {
+            // Silent, balanced and performance modes of a Legion Pro 5i with the same card: 43, 57 and 67 FPS in Cyberpunk 2077.
+            int Fps(BenchmarkResult r) => GameEstimator.Estimate(Game("Cyberpunk 2077"), r, Resolution.Qhd, Quality.Maximum).Value;
+            double full = Fps(Legion(17085, 694, 1959));
+            Assert.InRange(Fps(Legion(8753, 494, 1344)) / full, 0.55, 0.8);
+            Assert.InRange(Fps(Legion(11779, 670, 1566)) / full, 0.75, 1);
         }
 
         [Fact]

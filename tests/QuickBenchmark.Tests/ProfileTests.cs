@@ -143,7 +143,7 @@ namespace QuickBenchmark.Tests
             var saved = BenchmarkResult.FromJson(Json.ParseObject(Json.Serialize(r.ToJson())));
             string text = ResultText.Export(saved, new[] { saved }, Strings.En);
             Assert.Contains("Profile: Standard (set by you)", text);
-            Assert.Contains("Full power: CPU ≈ +8 % (0 % to +15 %), graphics ≈ +8 % (0 % to +55 %)", text);
+            Assert.Contains("Full power: CPU ≈ +8 % (0 % to +15 %), graphics ≈ +15 % (0 % to +55 %)", text);
 
             saved.Profile = PerformanceProfile.Custom;
             Assert.Contains("no estimate possible", ResultText.Export(saved, new[] { saved }, Strings.En));

@@ -4,6 +4,16 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [2.5.0] - 2026-12-29
+
+- Game estimates reviewed for the seven games and the three laptop profiles:
+  - **The Witcher 3** is now the Remastered version (5.0), much heavier than the one the old estimate came from.
+    At 1440p in medium quality, an RTX 4070 laptop in eco goes from 110 to about 55 FPS, as measured in the game.
+  - **Red Dead Redemption 2** in maximum quality goes up, **Cyberpunk 2077** a little too (version 2.0 and later).
+  - Counter-Strike 2, GTA V, League of Legends and Minecraft keep their values.
+- Eco, standard and full power follow what games really lose: the compute test, which draws more power than a game, no
+  longer counts in the estimates. Typical gains between profiles come closer to measurements made in games.
+
 ## [2.4.0] - 2026-12-27
 
 - **Optimize this PC** is no longer a second window: its button, at the top right, widens the main window to the right.
