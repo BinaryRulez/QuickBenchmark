@@ -96,16 +96,17 @@ QuickBenchmark never changes the profile. For a slower profile, it estimates wha
 
 | Change | Processor, all cores | Graphics card |
 |---|---|---|
-| Standard to full power | about +8 % (0 to +15 %) | about +8 % (0 to +55 %) |
-| Eco to standard | about +5 % (0 to +20 %) | about +45 % (+20 to +60 %) |
-| Eco to full power | about +13 % (0 to +25 %) | about +57 % (+20 to +90 %) |
+| Standard to full power | about +8 % (0 to +15 %) | about +15 % (0 to +55 %) |
+| Eco to standard | about +5 % (0 to +20 %) | about +30 % (+20 to +60 %) |
+| Eco to full power | about +13 % (0 to +25 %) | about +50 % (+20 to +90 %) |
 
 These are typical values from a few published tests of gaming laptops
 ([Zephyrus G14](https://www.notebookcheck.net/One-of-the-best-compact-gaming-laptops-gets-a-brighter-OLED-Asus-ROG-Zephyrus-G14-2026-Review.1321952.0.html),
 [Strix G17](https://www.notebookcheck.net/Asus-ROG-Strix-G17-G713PI-Gaming-laptop-impresses-in-the-test-with-the-new-Ryzen-9.701633.0.html),
 [Legion Pro 5 RTX 4070](https://www.notebookcheck.net/Ryzen-7-7745HX-performance-debut-Lenovo-Legion-Pro-5-16-Gen-8-laptop-review.717942.0.html),
 [Legion Pro 5 RTX 4050](https://www.notebookcheck.net/Lenovo-Legion-Pro-5-16ARX8-review-Gaming-laptop-with-RTX-4050-in-great-form.737696.0.html),
-[Zephyrus G16](https://techonramen.com/best-armoury-crate-settings/)); the ranges also include
+[Zephyrus G16](https://techonramen.com/best-armoury-crate-settings/),
+[Legion Pro 5i RTX 4070](https://www.ultrabookreview.com/64102-lenovo-legion-pro-5i-review-4070/), games in the three modes); the ranges also include
 our own runs of a Legion Pro 5 with an RTX 4070. Laptops differ a lot.
 Run the benchmark once in each profile to get the real difference on yours. There is no estimate for a
 custom profile, on battery or on a desktop PC.
@@ -119,7 +120,8 @@ Expect errors of about 30 %, and treat them as an order of magnitude.
 On a laptop, choose **eco, standard or full power** above the table to see the estimates for that profile.
 They use this PC's last run in that profile, or the typical differences listed above when there is none.
 
-For each game, the processor scores give the frame rate the processor can prepare, the graphics score
+For the graphics card, only the two tests that draw pictures count: the compute test draws more power than a game, and
+would exaggerate what a quiet profile costs. For each game, the processor scores give the frame rate the processor can prepare, the graphics score
 the frame rate the graphics card can draw at that resolution, and the slower of the two decides
 ([`GameEstimator.cs`](src/QuickBenchmark/Bench/GameEstimator.cs)). The estimates assume native
 resolution, without ray tracing, DLSS, FSR or frame generation. They ignore the amount of graphics
@@ -131,9 +133,9 @@ memory, game updates and mods.
 | Minecraft (Java, no mods) | [Nemez](https://nemez.net/posts/20240414-minecraft-cpu-performance-testing/page-2/) for the processor; the graphics card side is our own guess |
 | Counter-Strike 2 | [Notebookcheck](https://www.notebookcheck.net/Counter-Strike-2-in-review-laptop-and-desktop-benchmarks.767018.0.html) |
 | GTA V (original version) | [Notebookcheck](https://www.notebookcheck.net/Ryzen-7-7745HX-performance-debut-Lenovo-Legion-Pro-5-16-Gen-8-laptop-review.717942.0.html); medium quality is our own guess |
-| The Witcher 3 (before the 4.0 update) | [Notebookcheck](https://www.notebookcheck.net/Ryzen-7-7745HX-performance-debut-Lenovo-Legion-Pro-5-16-Gen-8-laptop-review.717942.0.html), "medium" is its High preset without HairWorks |
-| Red Dead Redemption 2 | [Notebookcheck](https://www.notebookcheck.net/Red-Dead-Redemption-2-Notebook-and-PC-Benchmarks.446993.0.html), [KitGuru](https://kitguru.net/components/graphic-cards/dominic-moass/pny-rtx-3060-xlr8-gaming-review/15) |
-| Cyberpunk 2077 | [Notebookcheck](https://notebookcheck.net/GeForce-RTX-4070-4060-4050-Laptop-Analysis-Nvidia-s-new-Mainstream-Laptop-GPUs-in-Review.696414.0.html) |
+| The Witcher 3 Remastered (5.0) | [TechSpot](https://www.techspot.com/review/3180-the-witcher-3-remastered-benchmarks/), [Karan Benchmarks via VGTimes](https://vgtimes.com/gaming-news/169499-the-witcher-3-remaster-tested-on-budget-gpus.html), and one measurement in the game on a Legion Pro 5 with an RTX 4070 |
+| Red Dead Redemption 2 | [Notebookcheck](https://www.notebookcheck.net/Red-Dead-Redemption-2-Notebook-and-PC-Benchmarks.446993.0.html), [Jarrod's Tech via Hostbor](https://hostbor.com/rtx-4060-vs-4070-laptop/), [KitGuru](https://kitguru.net/components/graphic-cards/dominic-moass/pny-rtx-3060-xlr8-gaming-review/15) |
+| Cyberpunk 2077 | [Notebookcheck](https://www.notebookcheck.net/Cyberpunk-2077-Phantom-Liberty-tech-review-Laptop-and-desktop-benchmarks.758347.0.html), version 2.0 |
 
 ## Optimize this PC
 

@@ -34,9 +34,9 @@ namespace QuickBenchmark.Bench
             new GameProfile { Name = "Minecraft (Java)", CpuFps = 320, GpuMedium = 1020, GpuMaximum = 760, PixelsMedium = 0.7, PixelsMaximum = 0.7 },
             new GameProfile { Name = "Counter-Strike 2", CpuFps = 199, GpuMedium = 165, GpuMaximum = 110, PixelsMedium = 0.74, PixelsMaximum = 0.74 },
             new GameProfile { Name = "GTA V", CpuFps = 140, GpuMedium = 212, GpuMaximum = 96, PixelsMedium = 0.75, PixelsMaximum = 0.75 },
-            new GameProfile { Name = "The Witcher 3", CpuFps = 360, GpuMedium = 187, GpuMaximum = 86, PixelsMedium = 0.88, PixelsMaximum = 0.8 },
-            new GameProfile { Name = "Red Dead Redemption 2", CpuFps = 136, GpuMedium = 106, GpuMaximum = 45, PixelsMedium = 0.6, PixelsMaximum = 0.45 },
-            new GameProfile { Name = "Cyberpunk 2077", CpuFps = 104, GpuMedium = 85, GpuMaximum = 59, PixelsMedium = 0.9, PixelsMaximum = 0.9 },
+            new GameProfile { Name = "The Witcher 3 Remastered", CpuFps = 100, GpuMedium = 85, GpuMaximum = 60, PixelsMedium = 0.6, PixelsMaximum = 0.7 },
+            new GameProfile { Name = "Red Dead Redemption 2", CpuFps = 136, GpuMedium = 106, GpuMaximum = 51, PixelsMedium = 0.6, PixelsMaximum = 0.42 },
+            new GameProfile { Name = "Cyberpunk 2077", CpuFps = 104, GpuMedium = 90, GpuMaximum = 62, PixelsMedium = 0.9, PixelsMaximum = 0.9 },
         };
 
         /// <summary>Null when a score is missing or when there is no real graphics card.</summary>
@@ -45,7 +45,8 @@ namespace QuickBenchmark.Bench
         {
             if (change != null && change.Measured) return Estimate(game, change.Run, resolution, quality);
             if (result == null || result.SoftwareGpu) return null;
-            int? single = result[Category.CpuSingle]?.Score, multi = result[Category.CpuMulti]?.Score, graphics = result[Category.Graphics]?.Score;
+            int? single = result[Category.CpuSingle]?.Score, multi = result[Category.CpuMulti]?.Score;
+            double? graphics = Drawing(result);
             if (!(single > 0 && multi > 0 && graphics > 0)) return null;
 
             // Games depend mostly on the speed of one core, and gain nothing from dozens of them.
@@ -61,6 +62,17 @@ namespace QuickBenchmark.Bench
 
             // A smooth minimum: when both are close, each one slows the other a little.
             return Round(Math.Pow(Math.Pow(cpu, -4) + Math.Pow(gpu, -4), -0.25));
+        }
+
+        /// <summary>
+        /// 1000 = the reference card, from the two tests that draw pictures. The compute test is left out: it draws far
+        /// more power than a game, so a quiet profile halves it while games lose about a third.
+        /// </summary>
+        private static double? Drawing(BenchmarkResult result)
+        {
+            var graphics = result[Category.Graphics];
+            if (!(graphics?.Score > 0)) return null;
+            return 1000 * Math.Sqrt(Scoring.Ratio(Metric.GpuPixels, graphics.Metrics[Metric.GpuPixels]) * Scoring.Ratio(Metric.GpuScene, graphics.Metrics[Metric.GpuScene]));
         }
 
         /// <summary>Coarser as the value grows, so as not to suggest a precision that is not there.</summary>

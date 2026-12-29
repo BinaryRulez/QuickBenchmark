@@ -173,16 +173,16 @@ namespace QuickBenchmark.Bench
         public double CpuLow, CpuHigh, GpuLow, GpuHigh;
 
         /// <summary>
-        /// Medians of published tests of gaming laptops (sources in README.md). "Cpu" is the all-cores speed:
-        /// a single core hardly changes with the profile.
+        /// Typical values from published tests of gaming laptops (sources in README.md). "Cpu" is the all-cores speed:
+        /// a single core hardly changes with the profile. "Gpu" is the speed in games.
         /// </summary>
         private static ProfileGain Typical(PerformanceProfile from, PerformanceProfile to)
         {
             if (from == PerformanceProfile.Standard)
-                return new ProfileGain { Target = to, Cpu = 0.08, CpuLow = 0, CpuHigh = 0.15, Gpu = 0.08, GpuLow = 0, GpuHigh = 0.55 };
+                return new ProfileGain { Target = to, Cpu = 0.08, CpuLow = 0, CpuHigh = 0.15, Gpu = 0.15, GpuLow = 0, GpuHigh = 0.55 };
             return to == PerformanceProfile.Standard
-                ? new ProfileGain { Target = to, Cpu = 0.05, CpuLow = 0, CpuHigh = 0.20, Gpu = 0.45, GpuLow = 0.20, GpuHigh = 0.60 }
-                : new ProfileGain { Target = to, Cpu = 0.13, CpuLow = 0, CpuHigh = 0.25, Gpu = 0.57, GpuLow = 0.20, GpuHigh = 0.90 };
+                ? new ProfileGain { Target = to, Cpu = 0.05, CpuLow = 0, CpuHigh = 0.20, Gpu = 0.30, GpuLow = 0.20, GpuHigh = 0.60 }
+                : new ProfileGain { Target = to, Cpu = 0.13, CpuLow = 0, CpuHigh = 0.25, Gpu = 0.50, GpuLow = 0.20, GpuHigh = 0.90 };
         }
 
         /// <summary>The gains of the faster profiles; empty when nothing can be said (see To) or already the fastest.</summary>
