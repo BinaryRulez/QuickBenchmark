@@ -1,0 +1,81 @@
+name: Long tests
+
+# The Hall of Fame server, and a whole benchmark with the exe alone in its folder.
+# They run beside the quick ones, on every pull request. A release does not wait for them.
+
+on:
+  pull_request:
+    paths-ignore: ['**.md', 'docs/**', LICENSE]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: long-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  self-test:
+    name: Whole benchmark
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Build
+        run: dotnet build QuickBenchmark.sln -c Release
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Hall of Fame server, tests and build
+        shell: pwsh
+        working-directory: server
+        run: |
+          npm ci --no-fund --no-audit
+          npm test
+          if ($LASTEXITCODE -ne 0) { throw 'Server tests failed' }
+          npm run build
+          if ($LASTEXITCODE -ne 0) { throw 'Server build failed' }
+
+      - name: Self-test the single exe
+        env:
+          QUICKBENCHMARK_TEST_SERVER: http://127.0.0.1:8788
+        shell: pwsh
+        run: |
+          $dist = Join-Path $env:GITHUB_WORKSPACE 'dist'
+          New-Item -ItemType Directory -Force $dist | Out-Null
+          Copy-Item src/QuickBenchmark/bin/Release/net48/QuickBenchmark.exe $dist
+
+          # Run the exe ALONE in an empty folder: proves the embedded libraries are enough.
+          $iso = Join-Path $env:RUNNER_TEMP 'isolated'
+          New-Item -ItemType Directory -Force $iso | Out-Null
+          Copy-Item (Join-Path $dist 'QuickBenchmark.exe') $iso
+
+          # A local Hall of Fame for the self-test. It must start here: Windows runners stop it at the end of the step.
+          $log = Join-Path $env:RUNNER_TEMP 'server.log'
+          Start-Process npx.cmd -ArgumentList 'wrangler pages dev dist --d1 DB --compatibility-date 2026-12-01 --port 8788' -WindowStyle Hidden `
+            -WorkingDirectory server -RedirectStandardOutput $log -RedirectStandardError "$log.err"
+          $ready = $false
+          for ($i = 0; -not $ready -and $i -lt 60; $i++) {
+            Start-Sleep 1
+            try { $ready = (Invoke-WebRequest "$env:QUICKBENCHMARK_TEST_SERVER/api/runs" -UseBasicParsing).Content -eq '[]' } catch { }
+          }
+          if (-not $ready) { Get-Content $log, "$log.err"; throw 'The Hall of Fame server did not start' }
+
+          $out = Join-Path $env:RUNNER_TEMP 'self-test'
+          $p = Start-Process -FilePath (Join-Path $iso 'QuickBenchmark.exe') -ArgumentList '--self-test', "`"$out`"" -Wait -PassThru
+          Get-Content (Join-Path $out 'self-test.txt') -Encoding utf8
+          if ($p.ExitCode -ne 0) { throw "Self-test failed with exit code $($p.ExitCode)" }
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: self-test
+          path: ${{ runner.temp }}/self-test/
